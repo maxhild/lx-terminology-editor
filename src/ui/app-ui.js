@@ -1474,13 +1474,23 @@ export function mountApp({ store }) {
         select.append(option);
       });
     });
+    let writeQuery = () => {};
     const requirementSourceModule = REQUIREMENT_SOURCE_MODULES[requirementKind.input.value] || "lx_classifications";
-    const requirementName = createRuleSelect(
-      "Eintrag",
-      "Eintrag auswählen",
-      requirement.name || "",
-      (select) => appendReferenceOptions(select, requirementSourceModule, requirement.name || ""),
-    );
+    const requirementName =
+      requirementKind.input.value === "classification_choice"
+        ? createRuleMultiReferenceSelect(
+            "Eintrag",
+            "Auswahlwert hinzufügen",
+            getRequirementReferenceNames(requirement),
+            requirementSourceModule,
+            () => writeQuery(),
+          )
+        : createRuleSelect(
+            "Eintrag",
+            "Eintrag auswählen",
+            requirement.name || "",
+            (select) => appendReferenceOptions(select, requirementSourceModule, requirement.name || ""),
+          );
 
     controls.append(conditionClassification.wrapper, comparator.wrapper, valueInput.wrapper, requirementKind.wrapper, requirementName.wrapper);
 
@@ -1495,7 +1505,7 @@ export function mountApp({ store }) {
       controls.append(requirementClassification.wrapper);
     }
 
-    const writeQuery = () => {
+    writeQuery = () => {
       store.updateRecordField(
         activeModuleKey,
         recordIndex,
@@ -1505,17 +1515,25 @@ export function mountApp({ store }) {
           comparator: comparator.input.value,
           valueText: valueInput.input.value,
           requirementKind: requirementKind.input.value,
-          requirementName: requirementName.input.value,
+          requirementNames: requirementName.getValues ? requirementName.getValues() : [requirementName.input.value],
           requirementClassification: requirementClassification?.input.value || record.classification || "",
         }),
       );
     };
 
-    [conditionClassification.input, comparator.input, requirementName.input].forEach((input) => {
+    const writeQueryInputs = [conditionClassification.input, comparator.input];
+    if (!requirementName.getValues) {
+      writeQueryInputs.push(requirementName.input);
+    }
+    writeQueryInputs.forEach((input) => {
       input.addEventListener("change", writeQuery);
     });
     requirementKind.input.addEventListener("change", () => {
-      requirementName.input.value = "";
+      if (requirementName.clear) {
+        requirementName.clear();
+      } else {
+        requirementName.input.value = "";
+      }
       writeQuery();
     });
     if (requirementClassification) {
@@ -1744,6 +1762,65 @@ export function mountApp({ store }) {
     return { wrapper, input };
   }
 
+  function createRuleMultiReferenceSelect(labelText, placeholderText, currentValues, sourceModule, onChange) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "rule-control";
+    const text = document.createElement("span");
+    text.textContent = labelText;
+    const chipList = document.createElement("div");
+    chipList.className = "tag-chip-list";
+    const input = document.createElement("select");
+    const values = mergeUniqueValues(currentValues);
+
+    const renderChips = () => {
+      chipList.replaceChildren();
+      if (!values.length) {
+        const empty = document.createElement("p");
+        empty.className = "reference-empty";
+        empty.textContent = "Noch kein Auswahlwert eingetragen.";
+        chipList.append(empty);
+        return;
+      }
+      values.forEach((value) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "tag-chip";
+        chip.textContent = `${displayNameFor(sourceModule, value) || value} x`;
+        chip.title = `${value} entfernen`;
+        chip.addEventListener("click", () => {
+          values.splice(0, values.length, ...values.filter((candidate) => candidate !== value));
+          renderChips();
+          onChange();
+        });
+        chipList.append(chip);
+      });
+    };
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = placeholderText;
+    input.append(placeholder);
+    appendReferenceOptions(input, sourceModule);
+    input.addEventListener("change", () => {
+      const nextValue = input.value;
+      if (nextValue && !values.includes(nextValue)) {
+        values.push(nextValue);
+        renderChips();
+        onChange();
+      }
+      input.value = "";
+    });
+
+    renderChips();
+    wrapper.append(text, chipList, input);
+    return {
+      wrapper,
+      input,
+      getValues: () => [...values],
+      clear: () => values.splice(0, values.length),
+    };
+  }
+
   function createRuleTextInput(labelText, currentValue) {
     const wrapper = document.createElement("label");
     wrapper.className = "rule-control";
@@ -1771,8 +1848,13 @@ export function mountApp({ store }) {
     return {
       kind: requirement.kind || legacyKind || "classification",
       name: requirement.name || (legacyKind ? requirement[legacyKind] : "") || "",
+      names: Array.isArray(requirement.names) ? requirement.names : [],
       classification: requirement.classification || "",
     };
+  }
+
+  function getRequirementReferenceNames(requirement) {
+    return mergeUniqueValues([...(Array.isArray(requirement.names) ? requirement.names : []), requirement.name].filter(Boolean));
   }
 
   function getClauseValueText(clause) {
@@ -1796,7 +1878,7 @@ export function mountApp({ store }) {
     comparator,
     valueText,
     requirementKind,
-    requirementName,
+    requirementNames,
     requirementClassification,
   }) {
     const clause = {
@@ -1809,11 +1891,15 @@ export function mountApp({ store }) {
       clause.value = coerceRuleValue(valueText);
     }
 
+    const names = mergeUniqueValues((requirementNames || []).filter(Boolean));
     const requirement = {
       kind: requirementKind || "classification",
-      name: requirementName,
+      name: names[0] || "",
       required: true,
     };
+    if (requirement.kind === "classification_choice" && names.length > 1) {
+      requirement.names = names;
+    }
     if (requirement.kind === "unit" && requirementClassification) {
       requirement.classification = requirementClassification;
     }
@@ -1844,8 +1930,13 @@ export function mountApp({ store }) {
     const comparator = optionLabel(clause.comparator || "eq");
     const value = getClauseValueText(clause) || "[Wert]";
     const requirementSourceModule = REQUIREMENT_SOURCE_MODULES[requirement.kind] || "lx_classifications";
-    const requirementName = displayNameFor(requirementSourceModule, requirement.name) || "[Eintrag]";
+    const requirementNames = getRequirementReferenceNames(requirement);
+    const requirementName =
+      requirementNames.map((name) => displayNameFor(requirementSourceModule, name) || name).join(" oder ") || "[Eintrag]";
     const requirementKind = optionLabel(requirement.kind || "classification");
+    if (requirement.kind === "classification_choice" && requirementNames.length > 1) {
+      return `Wenn ${classification} ${comparator} ${value} ist, dann muss einer der ${requirementKind}e ${requirementName} angegeben werden.`;
+    }
     return `Wenn ${classification} ${comparator} ${value} ist, dann muss ${requirementKind} ${requirementName} angegeben werden.`;
   }
 
