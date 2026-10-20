@@ -1,12 +1,11 @@
-import { buildFileObjects, buildPreviewGroups } from "../models/config-loader.js";
+import { buildPreviewGroups, buildSerializedFileMap } from "../models/config-loader.js";
 import { MODULE_MAP } from "../models/module-definitions.js";
 import { validateBundle } from "../models/validator.js";
 import { downloadTextEntries } from "../utils/download.js";
 import { applyMergePlan, createMergePlan, formatMergeValue } from "../utils/merge-bundle.js";
-import { runPyodideLint } from "../utils/pyodide-lint.js";
+import { validatePackage, requestPackage } from "../utils/package-api.js";
 import { downloadBundleZip, importBundleZip } from "../utils/zip-bundle.js";
 import { buildShareUrl } from "../utils/url-hash.js";
-import { stringifyYaml } from "../utils/yaml-helper.js";
 
 const FIELD_OPTION_LABELS = {
   anesthesiology: "Anästhesiologie",
@@ -206,10 +205,10 @@ export function mountApp({ store }) {
         const state = store.getState();
         const bundleName = (state.bundle.name || "terminologiepaket").trim() || "terminologiepaket";
         await downloadBundleZip(buildSerializedFiles(state), `${bundleName}.zip`);
-        showToast("ZIP-Datei heruntergeladen.");
+        showToast("ZIP zur Veröffentlichung heruntergeladen. In LX-Annotate importieren, um sie zu registrieren und zu aktivieren.");
       } catch (error) {
         console.error(error);
-        showToast("ZIP-Download fehlgeschlagen.");
+        showToast(error.message || "ZIP-Download fehlgeschlagen.");
       }
     });
   });
@@ -233,6 +232,7 @@ export function mountApp({ store }) {
     }
 
     try {
+      await requestPackage("validate", file);
       const importedState = await importBundleZip(file);
       if (zipImportMode === "merge") {
         startMerge(importedState);
@@ -250,12 +250,12 @@ export function mountApp({ store }) {
       lintState = {
         status: "running",
         summary: "Prüfung wird vorbereitet...",
-        output: "Lade Python-Prüfumgebung im Browser. Das kann beim ersten Mal kurz dauern.",
+        output: "Prüfe das Paket mit lx-dtypes auf dem Server.",
       };
       render(store.getState());
 
       try {
-        const result = await runPyodideLint(buildSerializedFiles(store.getState()));
+        const result = await validatePackage(buildSerializedFiles(store.getState()));
         lintState = {
           status: result.ok ? "ok" : "error",
           summary: result.summary_text || "Prüfung abgeschlossen.",
@@ -268,7 +268,7 @@ export function mountApp({ store }) {
           summary: "Prüfung fehlgeschlagen.",
           output:
             error.message ||
-            "Die Python-Prüfumgebung konnte nicht gestartet werden. Prüfe die Internetverbindung und lade die Seite neu.",
+            "Der Paketserver ist nicht erreichbar. Prüfe die Verbindung und lade die Seite neu.",
         };
         console.error(error);
         showToast("Prüfung fehlgeschlagen.");
@@ -2466,8 +2466,7 @@ export function mountApp({ store }) {
 }
 
 function buildSerializedFiles(state) {
-  const fileObjects = buildFileObjects(state);
-  return Object.fromEntries(Object.entries(fileObjects).map(([path, value]) => [path, stringifyYaml(value)]));
+  return buildSerializedFileMap(state);
 }
 
 function showToast(message) {

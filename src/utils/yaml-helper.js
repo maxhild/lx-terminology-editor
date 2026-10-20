@@ -24,6 +24,14 @@ function formatObjectValue(value, depth) {
     return ` ${formatScalar(value)}`;
   }
 
+  if (Array.isArray(value) && value.length === 0) {
+    return " []";
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
+    return " {}";
+  }
+
   return `\n${stringifyYaml(value, depth + 1).trimEnd()}`;
 }
 

@@ -23,6 +23,34 @@ const SELECT_OPTION_LABELS = {
 };
 const OBJECT_FIELD_TYPES = new Set(["json", "validator-rule", "numeric-distribution-params", "selection-default-options"]);
 
+function clonePlainObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
+function normalizeOpaqueFiles(candidateFiles) {
+  if (!candidateFiles || typeof candidateFiles !== "object" || Array.isArray(candidateFiles)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(candidateFiles).flatMap(([path, content]) => {
+      if (typeof content === "string") {
+        return [[path, content]];
+      }
+      if (
+        Array.isArray(content) &&
+        content.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
+      ) {
+        return [[path, [...content]]];
+      }
+      return [];
+    }),
+  );
+}
+
 function formatSelectOptions(options) {
   return options.map((option) => SELECT_OPTION_LABELS[option] || option).join(", ");
 }
@@ -210,9 +238,25 @@ export function normalizeState(candidateState = {}) {
   const fallbackState = createDefaultState();
   const normalizedState = {
     bundle: normalizeBundle(candidateState.bundle),
+    sourceRootConfig: clonePlainObject(candidateState.sourceRootConfig),
+    sourceModuleConfigs: {},
+    opaqueFiles: normalizeOpaqueFiles(candidateState.opaqueFiles),
     documents: {},
     records: {},
   };
+
+  if (
+    candidateState.sourceModuleConfigs &&
+    typeof candidateState.sourceModuleConfigs === "object" &&
+    !Array.isArray(candidateState.sourceModuleConfigs)
+  ) {
+    Object.entries(candidateState.sourceModuleConfigs).forEach(([moduleKey, config]) => {
+      const clonedConfig = clonePlainObject(config);
+      if (MODULE_MAP[moduleKey] && clonedConfig) {
+        normalizedState.sourceModuleConfigs[moduleKey] = clonedConfig;
+      }
+    });
+  }
 
   MODULE_DEFINITIONS.forEach((moduleDefinition) => {
     const candidateDocuments = candidateState.documents?.[moduleDefinition.key];

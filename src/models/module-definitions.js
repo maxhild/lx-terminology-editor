@@ -144,7 +144,7 @@ export const MODULE_DEFINITIONS = [
     label: "Interventionen",
     model: "intervention",
     description: "Verfügbare Maßnahmen oder Prozeduren, die mit Befunden verknüpft werden können.",
-    dependsOn: ["lx_classifications"],
+    dependsOn: [],
     fields: [
       { key: "name", label: "Name", type: "text", placeholder: "egd_stepwise_biopsy", required: true },
       { key: "name_de", label: "Deutsche Bezeichnung", type: "text", placeholder: "Schrittweise Biopsie" },
@@ -154,13 +154,6 @@ export const MODULE_DEFINITIONS = [
         label: "Beschreibung",
         type: "textarea",
         placeholder: "Optionale Beschreibung der Intervention.",
-      },
-      {
-        key: "classifications",
-        label: "Klassifikationen",
-        type: "tags",
-        sourceModule: "lx_classifications",
-        placeholder: "size_mm",
       },
       { key: "intervention_types", label: "Interventionstypen", type: "tags", placeholder: "therapeutic" },
       {

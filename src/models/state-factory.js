@@ -33,6 +33,9 @@ export function createEmptyRecord(moduleDefinition) {
 function createStateShell(bundle) {
   const state = {
     bundle,
+    sourceRootConfig: null,
+    sourceModuleConfigs: {},
+    opaqueFiles: {},
     documents: {},
     records: {},
   };
@@ -70,9 +73,11 @@ export function createDefaultState() {
     {
       _documentId: state.documents.lx_examinations[0].id,
       name: "colonoscopy",
+      name_de: "Koloskopie",
+      name_en: "Colonoscopy",
       description: "Koloskopie-Untersuchung.",
-      examination_types: ["endoscopic_procedure"],
-      findings: ["colon_polyp", "colon_inflammation"],
+      examination_types: [],
+      findings: ["colon_polyp"],
       indications: ["colonoscopy_screening"],
     },
   ];
@@ -84,7 +89,7 @@ export function createDefaultState() {
       name_de: "Kolonpolyp",
       name_en: "Colon polyp",
       description: "Polyp",
-      finding_types: ["observation"],
+      finding_types: [],
       classifications: ["colon_lesion_paris"],
       interventions: ["egd_stepwise_biopsy"],
       caused_by_interventions: [],
@@ -98,7 +103,7 @@ export function createDefaultState() {
       name_de: "Vorsorgekoloskopie",
       name_en: "Screening colonoscopy",
       description: "Indikation für eine Vorsorgeuntersuchung.",
-      indication_types: ["screening"],
+      indication_types: [],
       classifications: [],
       interventions: [],
     },
@@ -111,7 +116,6 @@ export function createDefaultState() {
       name_de: "Schrittweise Biopsie",
       name_en: "Stepwise biopsy",
       description: "",
-      classifications: ["colon_lesion_paris"],
       intervention_types: [],
     },
   ];
@@ -122,7 +126,7 @@ export function createDefaultState() {
       name: "colon_lesion_paris",
       name_de: "Formklassifikation Kolonläsion",
       name_en: "Colon Lesion Shape Classification",
-      classification_types: ["morphology"],
+      classification_types: [],
       classification_choices: ["colon_lesion_paris_Is", "colon_lesion_paris_IIa"],
     },
   ];
@@ -130,11 +134,18 @@ export function createDefaultState() {
   state.records.lx_classification_choices = [
     {
       _documentId: state.documents.lx_classification_choices[0].id,
-      name: "terminal_ileum",
-      name_de: "",
-      name_en: "Terminal ileum",
+      name: "colon_lesion_paris_Is",
+      name_de: "Sessil (Paris Is)",
+      name_en: "Sessile (Paris Is)",
       description: "",
-      classification_choice_descriptors: ["minutes_numeric_value"],
+      classification_choice_descriptors: [],
+    },
+    {
+      _documentId: state.documents.lx_classification_choices[0].id,
+      name: "colon_lesion_paris_IIa",
+      name_de: "Flach erhaben (Paris IIa)",
+      name_en: "Slightly elevated (Paris IIa)",
+      classification_choice_descriptors: [],
     },
   ];
 
@@ -146,7 +157,7 @@ export function createDefaultState() {
       name_de: "Minuten",
       name_en: "Minutes",
       description: "Zeiteinheit für Dauerangaben und numerische Zeitwerte.",
-      unit_types: ["time"],
+      unit_types: [],
     },
     {
       _documentId: state.documents.lx_units[0].id,
@@ -155,7 +166,7 @@ export function createDefaultState() {
       name_de: "Millimeter",
       name_en: "Millimeter",
       description: "Längeneinheit für Größenangaben wie Läsionsdurchmesser.",
-      unit_types: ["length"],
+      unit_types: [],
     },
   ];
 
@@ -163,6 +174,8 @@ export function createDefaultState() {
     {
       _documentId: state.documents.lx_descriptors[0].id,
       name: "minutes_numeric_value",
+      name_de: "Minutenwert",
+      name_en: "Minute value",
       description: "Numerischer Wert in Minuten.",
       unit: "minutes",
       classification_choice_descriptor_type: "numeric",

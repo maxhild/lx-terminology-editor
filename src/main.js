@@ -2,6 +2,7 @@ import { createDefaultState } from "./models/state-factory.js";
 import { normalizeState } from "./models/validator.js";
 import { createStore } from "./store.js";
 import { mountApp } from "./ui/app-ui.js";
+import { mountPackageHost } from "./ui/package-host.js";
 import { loadPersistedState, savePersistedState } from "./utils/persistence.js";
 import { readSharedState } from "./utils/url-hash.js";
 
@@ -16,3 +17,4 @@ store.subscribe((state) => {
 });
 
 mountApp({ store });
+mountPackageHost({ store });

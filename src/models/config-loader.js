@@ -1,5 +1,6 @@
 import { MODULE_MAP } from "./module-definitions.js";
 import { RECORD_PASSTHROUGH_KEY, pruneEmpty } from "./validator.js";
+import { stringifyYaml } from "../utils/yaml-helper.js";
 
 const REPORT_TEMPLATE_MODULE_KEY = "lx_report_templates";
 const REPORT_SECTION_MODULE_KEY = "lx_report_template_sections";
@@ -78,7 +79,44 @@ function buildReportTemplateValidators(record, passthrough) {
   return validators;
 }
 
-export function buildRootConfig(bundle) {
+function mergeSelectedModules(originalModules, selectedModules) {
+  const selected = new Set(selectedModules);
+  const merged = [];
+
+  listValue(originalModules).forEach((moduleKey) => {
+    if (!MODULE_MAP[moduleKey] || selected.has(moduleKey)) {
+      merged.push(moduleKey);
+    }
+  });
+  selectedModules.forEach((moduleKey) => {
+    if (!merged.includes(moduleKey)) {
+      merged.push(moduleKey);
+    }
+  });
+  return merged;
+}
+
+export function buildRootConfig(bundle, sourceConfig = null) {
+  if (sourceConfig && typeof sourceConfig === "object" && !Array.isArray(sourceConfig)) {
+    const result = JSON.parse(JSON.stringify(sourceConfig));
+    result.name = String(bundle.name || "").trim();
+    result.version = String(bundle.version || "").trim();
+    if (bundle.description || Object.hasOwn(sourceConfig, "description")) {
+      result.description = bundle.description;
+    }
+    if (bundle.medical_field || Object.hasOwn(sourceConfig, "medical_field")) {
+      result.medical_field = String(bundle.medical_field || "").trim();
+    }
+    const mergedModules = mergeSelectedModules(sourceConfig.modules, bundle.modules);
+    if (mergedModules.length || Object.hasOwn(sourceConfig, "modules")) {
+      result.modules = mergedModules;
+    }
+    if (bundle.author || Object.hasOwn(sourceConfig, "author")) {
+      result.author = bundle.author;
+    }
+    return result;
+  }
+
   return pruneEmpty({
     name: normalizeBundleIdentity(bundle.name, "terminologiepaket"),
     description: bundle.description,
@@ -89,7 +127,10 @@ export function buildRootConfig(bundle) {
   });
 }
 
-export function buildModuleConfig(moduleDefinition) {
+export function buildModuleConfig(moduleDefinition, sourceConfig = null) {
+  if (sourceConfig && typeof sourceConfig === "object" && !Array.isArray(sourceConfig)) {
+    return JSON.parse(JSON.stringify(sourceConfig));
+  }
   return pruneEmpty({
     name: moduleDefinition.key,
     description: "",
@@ -104,14 +145,17 @@ export function buildModuleConfig(moduleDefinition) {
 
 export function buildFileObjects(state) {
   const fileObjects = {
-    "config.yaml": buildRootConfig(state.bundle),
+    "config.yaml": buildRootConfig(state.bundle, state.sourceRootConfig),
   };
   const generatedReportSections = buildGeneratedReportSections(state);
   const generatedReportSectionNames = new Set(generatedReportSections.map((section) => section.name));
 
   state.bundle.modules.forEach((moduleKey) => {
     const moduleDefinition = MODULE_MAP[moduleKey];
-    fileObjects[`${moduleKey}/config.yaml`] = buildModuleConfig(moduleDefinition);
+    fileObjects[`${moduleKey}/config.yaml`] = buildModuleConfig(
+      moduleDefinition,
+      state.sourceModuleConfigs?.[moduleKey],
+    );
     const documents = state.documents?.[moduleKey]?.length
       ? state.documents[moduleKey]
       : [{ id: `${moduleKey}-fallback`, name: "custom.yaml" }];
@@ -155,6 +199,18 @@ export function buildFileObjects(state) {
   }
 
   return fileObjects;
+}
+
+export function buildSerializedFileMap(state) {
+  const opaqueEntries = Object.entries(state.opaqueFiles || {}).map(([path, content]) => [
+    path,
+    Array.isArray(content) ? Uint8Array.from(content) : content,
+  ]);
+  const serialized = Object.fromEntries(opaqueEntries);
+  Object.entries(buildFileObjects(state)).forEach(([path, value]) => {
+    serialized[path] = stringifyYaml(value);
+  });
+  return serialized;
 }
 
 export function buildPreviewGroups(state) {

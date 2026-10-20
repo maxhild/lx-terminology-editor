@@ -12,10 +12,14 @@ license = "MIT"
 authors = [
   { name = "LX Terminology Editor" },
 ]
-dependencies = []
+dependencies = ["lx-dtypes>=0.5.4"]
+
+[tool.uv.sources]
+lx-dtypes = { path = "../lx-data-models", editable = true }
 
 [project.scripts]
 lx-terminology-editor-server = "lx_terminology_editor.server:main"
+lx-terminology-editor-package = "lx_terminology_editor.packages:main"
 
 [tool.setuptools]
 packages = ["lx_terminology_editor"]
@@ -38,15 +42,14 @@ py-modules = ["server"]
 ]
 "share/lx-terminology-editor/src/ui" = [
   "src/ui/app-ui.js",
-]
-"share/lx-terminology-editor/src/py" = [
-  "src/py/browser_kb_yaml_lint.py",
+  "src/ui/package-host.js",
 ]
 "share/lx-terminology-editor/src/utils" = [
   "src/utils/download.js",
   "src/utils/merge-bundle.js",
   "src/utils/persistence.js",
-  "src/utils/pyodide-lint.js",
+  "src/utils/package-api.js",
+  "src/utils/package-host.js",
   "src/utils/url-hash.js",
   "src/utils/yaml-helper.js",
   "src/utils/zip-bundle.js",

@@ -1,5 +1,6 @@
+import { exportPackage } from "./package-api.js";
 import { parse } from "../vendor/yaml/index.js";
-import { MODULE_MAP } from "../models/module-definitions.js";
+import { MODULE_MAP, normalizeSelectedModules } from "../models/module-definitions.js";
 import { normalizeDocumentName } from "../models/validator.js";
 
 const REPORT_TEMPLATE_VALIDATOR_FIELDS = [
@@ -96,14 +97,7 @@ function expandReportTemplateEditorFields(moduleKey, record) {
 }
 
 export async function downloadBundleZip(entries, filename = "terminologiepaket.zip") {
-  const JSZip = getZipRuntime();
-  const zip = new JSZip();
-  const rootFolderName = filename.replace(/\.zip$/i, "") || "terminologiepaket";
-  Object.entries(entries).forEach(([path, content]) => {
-    zip.file(`${rootFolderName}/${path}`, content);
-  });
-
-  const blob = await zip.generateAsync({ type: "blob" });
+  const blob = await exportPackage(entries);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -126,7 +120,7 @@ export async function importBundleZip(file) {
       if (entry.dir) {
         return;
       }
-      fileMap[entry.name] = await entry.async("string");
+      fileMap[entry.name] = await entry.async("uint8array");
     }),
   );
 
@@ -136,10 +130,21 @@ export async function importBundleZip(file) {
     throw new Error("Die ZIP-Datei enthält keine Basis-config.yaml.");
   }
 
-  const rootConfig = parseYamlFile(normalizedFileMap["config.yaml"], "config.yaml");
-  const moduleKeys = Array.isArray(rootConfig?.modules)
-    ? rootConfig.modules.filter((moduleKey) => MODULE_MAP[moduleKey])
-    : [];
+  const rootConfig = parseYamlFile(decodeYamlFile(normalizedFileMap["config.yaml"], "config.yaml"), "config.yaml");
+  if (!rootConfig || typeof rootConfig !== "object" || Array.isArray(rootConfig)) {
+    throw new Error("Die Basis-config.yaml muss ein YAML-Objekt sein.");
+  }
+  assertNoEditableRootData(rootConfig);
+
+  const declaredModules = Array.isArray(rootConfig.modules) ? rootConfig.modules : [];
+  const moduleKeys = declaredModules.filter((moduleKey) => MODULE_MAP[moduleKey]);
+  const normalizedModuleKeys = normalizeSelectedModules(moduleKeys);
+  const missingDependencies = normalizedModuleKeys.filter((moduleKey) => !moduleKeys.includes(moduleKey));
+  if (missingDependencies.length) {
+    throw new Error(
+      `Das Paket enthält nicht alle vom Editor benötigten Modulabhängigkeiten: ${missingDependencies.join(", ")}.`,
+    );
+  }
 
   const state = {
     bundle: {
@@ -149,15 +154,17 @@ export async function importBundleZip(file) {
       author:
         typeof rootConfig?.author === "string"
           ? rootConfig.author
-          : Array.isArray(rootConfig?.authors)
-            ? rootConfig.authors.filter((author) => typeof author === "string" && author.trim()).join(", ")
-            : "",
+          : "",
       medical_field: typeof rootConfig?.medical_field === "string" ? rootConfig.medical_field : "",
       modules: moduleKeys,
     },
+    sourceRootConfig: rootConfig,
+    sourceModuleConfigs: {},
+    opaqueFiles: {},
     documents: {},
     records: {},
   };
+  const managedPaths = new Set(["config.yaml"]);
 
   Object.keys(MODULE_MAP).forEach((moduleKey) => {
     state.documents[moduleKey] = [];
@@ -167,9 +174,22 @@ export async function importBundleZip(file) {
   moduleKeys.forEach((moduleKey) => {
     const moduleDefinition = MODULE_MAP[moduleKey];
     const dataPrefix = `${moduleKey}/data/`;
-    const dataPaths = Object.keys(normalizedFileMap)
-      .filter((path) => path.startsWith(dataPrefix) && path.endsWith(".yaml"))
-      .sort();
+    const configPath = `${moduleKey}/config.yaml`;
+    const configBytes = normalizedFileMap[configPath];
+    if (!configBytes) {
+      throw new Error(`Das ausgewählte Modul '${moduleKey}' enthält keine config.yaml.`);
+    }
+    const moduleConfig = parseYamlFile(decodeYamlFile(configBytes, configPath), configPath);
+    if (!moduleConfig || typeof moduleConfig !== "object" || Array.isArray(moduleConfig)) {
+      throw new Error(`${configPath} muss ein YAML-Objekt sein.`);
+    }
+    if (moduleConfig.name !== moduleKey) {
+      throw new Error(`${configPath} deklariert '${moduleConfig.name || ""}' statt '${moduleKey}'.`);
+    }
+    state.sourceModuleConfigs[moduleKey] = moduleConfig;
+    managedPaths.add(configPath);
+
+    const dataPaths = discoverEditableDataPaths(moduleKey, moduleConfig, normalizedFileMap);
 
     if (!dataPaths.length) {
       const fallbackId = createDocumentId(moduleKey, 0);
@@ -178,12 +198,13 @@ export async function importBundleZip(file) {
     }
 
     dataPaths.forEach((path, index) => {
+      managedPaths.add(path);
       const fileName = path.slice(dataPrefix.length);
       const normalizedName = normalizeDocumentName(fileName) || `document-${index + 1}.yaml`;
       const documentId = createDocumentId(moduleKey, index);
       state.documents[moduleKey].push({ id: documentId, name: normalizedName });
 
-      const parsedEntries = parseYamlFile(normalizedFileMap[path], path);
+      const parsedEntries = parseYamlFile(decodeYamlFile(normalizedFileMap[path], path), path);
       if (!Array.isArray(parsedEntries)) {
         throw new Error(`${path} muss eine YAML-Liste sein.`);
       }
@@ -208,7 +229,79 @@ export async function importBundleZip(file) {
 
   hydrateReportTemplateFindings(state);
 
+  Object.entries(normalizedFileMap).forEach(([path, bytes]) => {
+    if (managedPaths.has(path)) {
+      return;
+    }
+    state.opaqueFiles[path] = isYamlPath(path) ? decodeYamlFile(bytes, path) : Array.from(bytes);
+  });
+
   return state;
+}
+
+function assertNoEditableRootData(rootConfig) {
+  const data = rootConfig.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return;
+  }
+  const configuredFiles = Array.isArray(data.files) ? data.files.filter(Boolean) : [];
+  const configuredDirs = Array.isArray(data.dirs) ? data.dirs.filter(Boolean) : [];
+  if (configuredFiles.length || configuredDirs.length) {
+    throw new Error(
+      "Dieses Paket speichert Datensätze direkt im Root-Modul. Dieses Layout kann der Editor nicht verlustfrei bearbeiten.",
+    );
+  }
+}
+
+function normalizeRelativePath(value, label) {
+  const normalized = String(value || "").replaceAll("\\", "/");
+  const parts = normalized.split("/").filter((part) => part && part !== ".");
+  if (!parts.length || normalized.startsWith("/") || parts.includes("..")) {
+    throw new Error(`${label} enthält einen unsicheren relativen Pfad: ${value}`);
+  }
+  return parts.join("/");
+}
+
+function isYamlPath(path) {
+  return path.endsWith(".yaml") || path.endsWith(".yml");
+}
+
+function discoverEditableDataPaths(moduleKey, moduleConfig, fileMap) {
+  const data = moduleConfig.data;
+  if (typeof data !== "object" || Array.isArray(data)) {
+    throw new Error(`${moduleKey}/config.yaml muss unter 'data' das editierbare Verzeichnis ./data konfigurieren.`);
+  }
+
+  const paths = new Set();
+  const configuredFiles = Array.isArray(data.files) ? data.files : [];
+  if (configuredFiles.length) {
+    throw new Error(
+      `${moduleKey}/config.yaml verwendet einzelne data.files. Der Editor unterstützt für editierbare Module nur data.dirs: [./data].`,
+    );
+  }
+
+  const configuredDirs = Array.isArray(data.dirs) ? data.dirs : [];
+  const normalizedDirs = configuredDirs.map((relativeDir) =>
+    normalizeRelativePath(relativeDir, `${moduleKey}/config.yaml`),
+  );
+  if (normalizedDirs.length !== 1 || normalizedDirs[0] !== "data") {
+    throw new Error(
+      `${moduleKey}/config.yaml verwendet nicht editierbare Datenverzeichnisse. Unterstützt wird nur data.dirs: [./data].`,
+    );
+  }
+  const prefix = `${moduleKey}/data/`;
+  Object.keys(fileMap)
+    .filter((path) => path.startsWith(prefix) && isYamlPath(path))
+    .forEach((path) => paths.add(path));
+  return [...paths].sort();
+}
+
+function decodeYamlFile(bytes, path) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (_error) {
+    throw new Error(`${path} muss UTF-8-kodiert sein.`);
+  }
 }
 
 function parseYamlFile(source, path) {
