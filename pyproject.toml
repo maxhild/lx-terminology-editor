@@ -12,10 +12,8 @@ license = "MIT"
 authors = [
   { name = "LX Terminology Editor" },
 ]
-dependencies = ["lx-dtypes>=0.5.4"]
+dependencies = ["lx-dtypes>=0.5.5"]
 
-[tool.uv.sources]
-lx-dtypes = { path = "../lx-data-models", editable = true }
 
 [project.scripts]
 lx-terminology-editor-server = "lx_terminology_editor.server:main"
