@@ -46,22 +46,36 @@ export async function requestLegacyPackageKind(source) {
 
 // Applies the server's answer only while the draft is still unclassified, so
 // a kind chosen by the user in the meantime is never overwritten. Returns the
-// notice to show; failures keep the package unclassified.
+// notice to show; failures keep the package unclassified. Only the latest
+// migration of a store may apply: an older one ran on a package that has
+// since been replaced, possibly by one with the same name and version.
+const latestMigration = new WeakMap();
+
+// The analyzed draft's contents, ignoring the kind the migration may set.
+function draftContents(state) {
+  const { package_kind: _kind, ...bundle } = state.bundle;
+  return JSON.stringify({ ...state, bundle });
+}
+
 export async function migrateLegacyPackageKind(store, source, request = requestLegacyPackageKind) {
   const { bundle } = store.getState();
   if (isPackageKind(bundle.package_kind)) {
     return null;
   }
-  const identity = `${bundle.name}\u0000${bundle.version}`;
+  const token = {};
+  latestMigration.set(store, token);
+  const analyzed = draftContents(store.getState());
   let outcome;
   try {
     outcome = describeLegacyKindInference(await request(source));
   } catch (error) {
     outcome = describeLegacyKindInferenceFailure(error);
   }
-  const current = store.getState().bundle;
+  const current = store.getState();
   // The draft changed or the user chose a kind meanwhile: show nothing.
-  if (`${current.name}\u0000${current.version}` !== identity || isPackageKind(current.package_kind)) {
+  if (latestMigration.get(store) !== token
+    || draftContents(current) !== analyzed
+    || isPackageKind(current.bundle.package_kind)) {
     return null;
   }
   if (outcome.packageKind) {

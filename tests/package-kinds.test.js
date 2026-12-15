@@ -222,6 +222,40 @@ test("legacy migration never overrides a kind chosen meanwhile or touches classi
   assert.equal(called, false);
 });
 
+test("a pending migration never classifies a newer package with the same name and version", async () => {
+  const store = legacyStore();
+  const unclassified = store.getState();
+  let releaseFirst;
+  const first = migrateLegacyPackageKind(store, "first.zip", () => new Promise((resolve) => {
+    releaseFirst = () => resolve({ available: true, package_kind: "terminology", reason: "erstes ZIP" });
+  }));
+  // A different ZIP with the same identity is opened before the first answer arrives.
+  store.replaceState(structuredClone(unclassified));
+  let releaseSecond;
+  const second = migrateLegacyPackageKind(store, "second.zip", () => new Promise((resolve) => {
+    releaseSecond = () => resolve({ available: true, package_kind: null, reason: "zweites ZIP gemischt" });
+  }));
+  releaseFirst();
+  assert.equal(await first, null);
+  assert.equal(store.getState().bundle.package_kind, null);
+  releaseSecond();
+  assert.match(await second, /zweites ZIP gemischt/);
+  assert.equal(store.getState().bundle.package_kind, null);
+});
+
+test("a pending migration never classifies replaced contents with the same name and version", async () => {
+  const store = legacyStore();
+  const replaced = structuredClone(store.getState());
+  replaced.records.lx_examinations = [];
+  const notice = await migrateLegacyPackageKind(store, {}, async () => {
+    // Another draft with the same identity replaces the analyzed one, without a new migration.
+    store.replaceState(replaced);
+    return { available: true, package_kind: "terminology", reason: "nur Terminologie" };
+  });
+  assert.equal(notice, null);
+  assert.equal(store.getState().bundle.package_kind, null);
+});
+
 test("study draft pins the source and keeps examination and finding as separate requirements", () => {
   const state = createDefaultState();
   const original = structuredClone(state);
