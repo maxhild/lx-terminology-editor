@@ -1,2 +1,3 @@
 [console_scripts]
+lx-terminology-editor-package = lx_terminology_editor.packages:main
 lx-terminology-editor-server = lx_terminology_editor.server:main

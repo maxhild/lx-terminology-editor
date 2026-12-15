@@ -1,6 +1,7 @@
 import { exportPackage } from "./package-api.js";
 import { parse } from "../vendor/yaml/index.js";
 import { MODULE_MAP, normalizeSelectedModules } from "../models/module-definitions.js";
+import { PACKAGE_MANIFEST_PATH, readImportedPackageKind } from "../models/package-kinds.js";
 import { normalizeDocumentName } from "../models/validator.js";
 
 const REPORT_TEMPLATE_VALIDATOR_FIELDS = [
@@ -135,6 +136,11 @@ export async function importBundleZip(file) {
     throw new Error("Die Basis-config.yaml muss ein YAML-Objekt sein.");
   }
   assertNoEditableRootData(rootConfig);
+  const manifestBytes = normalizedFileMap[PACKAGE_MANIFEST_PATH];
+  const packageKind = readImportedPackageKind(
+    rootConfig,
+    manifestBytes === undefined ? undefined : decodeYamlFile(manifestBytes, PACKAGE_MANIFEST_PATH),
+  );
 
   const declaredModules = Array.isArray(rootConfig.modules) ? rootConfig.modules : [];
   const moduleKeys = declaredModules.filter((moduleKey) => MODULE_MAP[moduleKey]);
@@ -156,6 +162,8 @@ export async function importBundleZip(file) {
           ? rootConfig.author
           : "",
       medical_field: typeof rootConfig?.medical_field === "string" ? rootConfig.medical_field : "",
+      // Legacy ZIPs without a declared kind stay unclassified until the user chooses one.
+      package_kind: packageKind,
       modules: moduleKeys,
     },
     sourceRootConfig: rootConfig,
@@ -164,7 +172,8 @@ export async function importBundleZip(file) {
     documents: {},
     records: {},
   };
-  const managedPaths = new Set(["config.yaml"]);
+  // lx-package.json is regenerated from config.yaml on export.
+  const managedPaths = new Set(["config.yaml", PACKAGE_MANIFEST_PATH]);
 
   Object.keys(MODULE_MAP).forEach((moduleKey) => {
     state.documents[moduleKey] = [];

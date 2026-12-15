@@ -10,7 +10,7 @@ in
   # 1. Enable Node.js for modern JS tooling
   languages.javascript = {
     enable = true;
-    package = pkgs.nodejs_20; # Use an LTS version
+    package = pkgs.nodejs_26; # Use an LTS version
     pnpm.enable = true;      # Cleaner and faster than npm
   };
   languages.python = {
@@ -38,8 +38,6 @@ in
   # 2. Useful packages for a "No-Build" feel
   packages = [ 
     pkgs.git 
-    pkgs.nodePackages.typescript-language-server # Even for JS, helps with autocomplete
-
   ];
 
   # 3. Automation scripts

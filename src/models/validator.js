@@ -1,4 +1,5 @@
 import { MODULE_DEFINITIONS, MODULE_MAP, normalizeSelectedModules } from "./module-definitions.js";
+import { normalizePackageKind, packageKindIssues } from "./package-kinds.js";
 import { createDefaultDocument, createDefaultState, createEmptyRecord } from "./state-factory.js";
 
 export const RECORD_PASSTHROUGH_KEY = "_passthrough";
@@ -147,6 +148,8 @@ export function normalizeBundle(candidateBundle = {}) {
         : typeof candidateBundle.medicalField === "string"
           ? candidateBundle.medicalField
           : fallbackBundle.medical_field,
+    // Never fall back to the default kind: drafts without a kind stay unclassified.
+    package_kind: normalizePackageKind(candidateBundle.package_kind),
     modules: normalizeSelectedModules(
       Array.isArray(candidateBundle.modules) ? candidateBundle.modules : fallbackBundle.modules,
     ),
@@ -343,6 +346,12 @@ export function validateBundle(state) {
     bundleFieldErrors.medical_field = [message];
   }
 
+  const kindIssues = packageKindIssues(normalizedState.bundle);
+  if (kindIssues.length) {
+    bundleErrors.push(...kindIssues);
+    bundleFieldErrors.package_kind = kindIssues;
+  }
+
   normalizedState.bundle.modules.forEach((moduleKey) => {
     const moduleDefinition = MODULE_MAP[moduleKey];
     moduleErrors[moduleKey] = normalizedState.records[moduleKey].map((record) => validateRecord(moduleDefinition, record));
@@ -357,4 +366,41 @@ export function validateBundle(state) {
     moduleErrors,
     totalErrors,
   };
+}
+
+/**
+ * Flatten a validateBundle() result into navigable issues in editor order:
+ * package settings first, then records by selected module and record index.
+ * Record issues carry moduleKey/recordIndex so the UI can jump to the record;
+ * `editable` is false for generated (hidden) modules that have no record card.
+ */
+export function listValidationIssues(state, validation) {
+  const issues = validation.bundleErrors.map((message) => ({
+    scope: "bundle",
+    moduleKey: null,
+    recordIndex: null,
+    editable: true,
+    title: "Paket-Einstellungen",
+    message,
+  }));
+
+  Object.entries(validation.moduleErrors).forEach(([moduleKey, recordErrorLists]) => {
+    const moduleDefinition = MODULE_MAP[moduleKey];
+    recordErrorLists.forEach((recordErrors, recordIndex) => {
+      const record = state.records?.[moduleKey]?.[recordIndex] || {};
+      const recordName = String(record.name || "").trim() || `Eintrag ${recordIndex + 1}`;
+      recordErrors.forEach((message) => {
+        issues.push({
+          scope: "record",
+          moduleKey,
+          recordIndex,
+          editable: !moduleDefinition?.hidden,
+          title: `${moduleDefinition?.label || moduleKey} / ${recordName}`,
+          message,
+        });
+      });
+    });
+  });
+
+  return issues;
 }

@@ -1,4 +1,6 @@
+import { stringify } from "../vendor/yaml/index.js";
 import { MODULE_MAP } from "./module-definitions.js";
+import { PACKAGE_MANIFEST_PATH, assertPackageKindReady, isModuleAllowedForKind, buildPackageManifest, isPackageKind, serializePackageManifest } from "./package-kinds.js";
 import { RECORD_PASSTHROUGH_KEY, pruneEmpty } from "./validator.js";
 import { stringifyYaml } from "../utils/yaml-helper.js";
 
@@ -101,6 +103,11 @@ export function buildRootConfig(bundle, sourceConfig = null) {
     const result = JSON.parse(JSON.stringify(sourceConfig));
     result.name = String(bundle.name || "").trim();
     result.version = String(bundle.version || "").trim();
+    if (isPackageKind(bundle.package_kind)) {
+      result.package_kind = bundle.package_kind;
+    } else {
+      delete result.package_kind;
+    }
     if (bundle.description || Object.hasOwn(sourceConfig, "description")) {
       result.description = bundle.description;
     }
@@ -121,6 +128,7 @@ export function buildRootConfig(bundle, sourceConfig = null) {
     name: normalizeBundleIdentity(bundle.name, "terminologiepaket"),
     description: bundle.description,
     version: normalizeBundleIdentity(bundle.version, "0.1.0"),
+    package_kind: isPackageKind(bundle.package_kind) ? bundle.package_kind : undefined,
     medical_field: normalizeBundleIdentity(bundle.medical_field, "gastroenterology"),
     author: bundle.author,
     modules: bundle.modules,
@@ -201,16 +209,113 @@ export function buildFileObjects(state) {
   return fileObjects;
 }
 
-export function buildSerializedFileMap(state) {
+// A study references the source package. Never copy its clinical records into the draft.
+export function studyOptions(state, examination) {
+  const { bundle, records } = state;
+  const source = buildRootConfig(bundle, state.sourceRootConfig);
+  const supported = ["terminology", "report_templates"].includes(source.package_kind);
+  const selected = (key) => supported && bundle.modules.includes(key)
+    ? records[key].filter((record) => record.name?.trim()) : [];
+  const examinations = selected("lx_examinations");
+  const linked = new Set(listValue(examinations.find((item) => item.name === examination)?.findings));
+  const findings = selected("lx_findings").filter((item) => linked.has(item.name));
+  return { source, examinations, findings };
+}
+
+export function buildStudyDraft(state, { study, name_de, version, examination, finding, sourceTree }) {
+  const { source, examinations, findings } = studyOptions(state, examination);
+  if (!name_de?.trim()) throw new Error("Deutschen Studientitel angeben.");
+  if (!/^[a-z][a-z0-9_]{0,254}$/.test(study) || study === source.name || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error("Eigene Studienkennung und Version im Format 1.0.0 angeben.");
+  }
+  if (!examinations.some((item) => item.name === examination) ||
+      (finding && !findings.some((item) => item.name === finding))) {
+    throw new Error("Untersuchung und Befund aus dem aktuellen Paket wählen.");
+  }
+  const config = {
+    name: study, version, package_kind: "study",
+    depends_on: [source.name], data: { files: ["data/preset.yml"] },
+  };
+  const criterion = (kind, name) => ({ name: kind, concepts: [{ kind, name }] });
+  const study_metadata = {
+    terminology_requirements: [{ module: source.name, version: source.version }],
+    inclusion_criteria: [criterion("examination", examination)],
+  };
+  if (finding) study_metadata.inclusion_criteria.push(criterion("finding", finding));
+  return draftFiles(config, {
+    "data/preset.yml": [{ model: "study_preset", name: study, name_de: name_de.trim(), study_metadata }],
+  }, sourceTree);
+}
+
+export function draftFiles(config, documents, sourceTree) {
+  // Quote identifiers, including YAML 1.1 scalars such as "yes" and "on".
+  const entries = Object.fromEntries(Object.entries({ "config.yaml": config, ...documents }).map(
+    ([path, value]) => [path, stringify(value, { defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" })],
+  ));
+  entries[PACKAGE_MANIFEST_PATH] = serializePackageManifest(buildPackageManifest(config));
+  return sourceTree ? placeSources(config, entries) : entries;
+}
+
+export function buildSerializedFileMap(state, fileObjects = buildFileObjects(state)) {
   const opaqueEntries = Object.entries(state.opaqueFiles || {}).map(([path, content]) => [
     path,
     Array.isArray(content) ? Uint8Array.from(content) : content,
   ]);
   const serialized = Object.fromEntries(opaqueEntries);
-  Object.entries(buildFileObjects(state)).forEach(([path, value]) => {
+  // The package manifest is always derived from the generated root config; a
+  // copy carried over from an opened ZIP is never re-emitted.
+  delete serialized[PACKAGE_MANIFEST_PATH];
+  Object.entries(fileObjects).forEach(([path, value]) => {
     serialized[path] = stringifyYaml(value);
   });
+  const manifest = buildPackageManifest(fileObjects["config.yaml"]);
+  if (manifest) {
+    serialized[PACKAGE_MANIFEST_PATH] = serializePackageManifest(manifest);
+  }
   return serialized;
+}
+
+// A source tree can contain multiple sibling packages. Transport ZIPs still
+// need a single config.yaml at the root and their dependencies inside it.
+const SOURCE_FOLDERS = {
+  terminology: "terminology", report_templates: "report_templates",
+  application_data: "reference_data", study: "studies",
+};
+
+function placeSources(root, entries, owners = new Map()) {
+  const tree = {};
+  for (const [path, content] of Object.entries(entries)) {
+    const parts = path.split("/");
+    if (parts.some((part) => !part || part === "." || part === ".." || /[\\:\0]/.test(part))) {
+      throw new Error(`Ungültiger Dateipfad: ${path}`);
+    }
+    const base = owners.get(parts[0]) || `${SOURCE_FOLDERS[root.package_kind]}/${root.name}`;
+    tree[`${base}/${path}`] = content;
+  }
+  return tree;
+}
+
+export function buildSourceTree(state) {
+  assertPackageKindReady(state.bundle);
+  const files = buildFileObjects(state);
+  const root = files["config.yaml"];
+  const modules = state.bundle.modules;
+  if (!/^[a-z0-9_][a-z0-9_.-]*$/i.test(root.name) || modules.includes(root.name)) {
+    throw new Error("Eindeutigen Paketnamen ohne Pfad angeben.");
+  }
+  const owners = new Map();
+  for (const key of modules) {
+    const kind = isModuleAllowedForKind("terminology", key) ? "terminology" : "report_templates";
+    const declared = files[`${key}/config.yaml`].package_kind;
+    if (declared && declared !== kind) throw new Error(`Widersprüchliche Paketart für ${key}.`);
+    owners.set(key, SOURCE_FOLDERS[kind]);
+  }
+  if (root.package_kind === "report_templates") {
+    const concepts = modules.filter((key) => owners.get(key) === "terminology");
+    root.modules = (root.modules || []).filter((key) => !concepts.includes(key));
+    root.depends_on = mergeUnique([...listValue(root.depends_on), ...concepts]);
+  }
+  return placeSources(root, buildSerializedFileMap(state, files), owners);
 }
 
 export function buildPreviewGroups(state) {

@@ -7,9 +7,3 @@ export function downloadTextFile(filename, content, mimeType = "text/plain;chars
   anchor.click();
   URL.revokeObjectURL(url);
 }
-
-export function downloadTextEntries(entries, filenameTransform = (path) => path.replaceAll("/", "__")) {
-  Object.entries(entries).forEach(([path, content]) => {
-    downloadTextFile(filenameTransform(path), content, "text/yaml;charset=utf-8");
-  });
-}

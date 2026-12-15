@@ -436,6 +436,48 @@ h1 {
   font-size: 0.86rem;
 }
 
+.validation-issues {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid rgba(166, 61, 47, 0.35);
+  border-radius: 16px;
+  background: rgba(255, 243, 238, 0.82);
+}
+
+.validation-issue-list {
+  display: grid;
+  gap: 6px;
+}
+
+.validation-issue {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid rgba(166, 61, 47, 0.22);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.78);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.validation-issue {
+  cursor: pointer;
+}
+
+button.validation-issue:hover,
+button.validation-issue:focus-visible {
+  border-color: rgba(166, 61, 47, 0.6);
+}
+
+.validation-issue span {
+  color: #892f1f;
+  font-size: 0.86rem;
+}
+
 .suggestion-header {
   display: flex;
   gap: 12px;
@@ -485,6 +527,19 @@ h1 {
   font-size: 1.15rem;
   line-height: 1;
   padding: 0;
+}
+
+#study-draft {
+  display: block;
+}
+
+#study-draft summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+#study-draft form {
+  margin-top: 12px;
 }
 
 .editor-section-note {
@@ -571,6 +626,14 @@ h1 {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 0.92rem;
+}
+
+.picker-card.is-unavailable {
+  opacity: 0.6;
+}
+
+.picker-card p.field-error {
+  color: #892f1f;
 }
 
 .picker-section {
@@ -1006,3 +1069,21 @@ h1 {
     justify-content: stretch;
   }
 }
+
+.catalogue { margin-bottom: 24px; overflow-wrap: anywhere; }
+.catalogue summary { cursor: pointer; color: var(--secondary); font-weight: bold; }
+.catalogue > summary { font-size: 1.25rem; }
+.catalogue > p, .catalogue [role=status], .catalogue details { margin: 16px 0; }
+.catalogue [hidden] { display: none; }
+.catalogue .field { min-width: 0; }
+.catalogue .field input[type="radio"] { width: auto; }
+#catalogue-options { margin-top: 12px; }
+#catalogue-hint { margin: 0; color: var(--secondary); }
+.catalogue .field-hint, #catalogue-options label { display: block; margin-top: 8px; }
+.catalogue pre { max-height: 320px; overflow: auto; background: var(--code-bg); color: var(--code-text); padding: 14px; }
+.catalogue button:disabled { opacity: .55; cursor: default; }
+#catalogue-rows > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+#catalogue-rows span { flex: 1 1 150px; }
+.catalogue-guide { border-left: 3px solid var(--secondary); padding-left: 14px; }
+.catalogue-guide p { margin: 10px 0; }
+#catalogue-verified { margin-top: 8px; }

@@ -1,9 +1,19 @@
-import { buildPreviewGroups, buildSerializedFileMap } from "../models/config-loader.js";
+import { buildPreviewGroups, buildSerializedFileMap, buildSourceTree, buildStudyDraft, studyOptions } from "../models/config-loader.js";
 import { MODULE_MAP } from "../models/module-definitions.js";
-import { validateBundle } from "../models/validator.js";
-import { downloadTextEntries } from "../utils/download.js";
+import {
+  PACKAGE_KINDS,
+  PACKAGE_MANIFEST_PATH,
+  UNCLASSIFIED_PACKAGE_KIND_LABEL,
+  allowedModuleKeys,
+  assertPackageKindReady,
+  isModuleAllowedForKind,
+  isPackageKind,
+  packageKindLabel,
+} from "../models/package-kinds.js";
+import { listValidationIssues, validateBundle } from "../models/validator.js";
+import { downloadTextFile } from "../utils/download.js";
 import { applyMergePlan, createMergePlan, formatMergeValue } from "../utils/merge-bundle.js";
-import { validatePackage, requestPackage } from "../utils/package-api.js";
+import { createPackageArchive, migrateLegacyPackageKind, validatePackage, requestPackage } from "../utils/package-api.js";
 import { downloadBundleZip, importBundleZip } from "../utils/zip-bundle.js";
 import { buildShareUrl } from "../utils/url-hash.js";
 
@@ -141,6 +151,7 @@ export function mountApp({ store }) {
   const conceptSearchInput = document.querySelector("#concept-search-input");
   const conceptSearchResults = document.querySelector("#concept-search-results");
   const findingSuggestions = document.querySelector("#finding-suggestions");
+  const validationIssuesPanel = document.querySelector("#validation-issues");
   const shareButton = document.querySelector("#share-button");
   const downloadButton = document.querySelector("#download-button");
   const zipDownloadButtons = document.querySelectorAll('[data-action="zip-download"]');
@@ -173,12 +184,61 @@ export function mountApp({ store }) {
     output: "Noch keine Prüfausgabe.",
   };
   let zipImportMode = "open";
+  let kindNotice = "";
   let pendingMergePlan = null;
   let mergeChoices = {};
 
   function visibleModuleKeys(state) {
     return state.bundle.modules.filter((moduleKey) => !MODULE_MAP[moduleKey]?.hidden);
   }
+
+  const studyForm = document.querySelector("#study-draft-form");
+  const studyStatus = studyForm.querySelector('[role="status"]');
+  const { examination, finding, name_de, study } = studyForm.elements;
+  let suggestedStudy = "";
+  name_de.addEventListener("input", () => {
+    if (study.value && study.value !== suggestedStudy) return;
+    suggestedStudy = normalizeSearchText(name_de.value).replaceAll("ß", "ss")
+      .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^([0-9])/, "studie_$1").slice(0, 255);
+    study.value = suggestedStudy;
+  });
+  const studyPanel = document.querySelector("#study-draft");
+  studyPanel.addEventListener("toggle", () => refreshStudyDraft(store.getState()));
+  function refreshStudyDraft(state) {
+    if (!studyPanel.open) return;
+    const { source, examinations, findings } = studyOptions(state, examination.value);
+    function options(select, records, placeholder) {
+      const current = select.value;
+      select.replaceChildren(new Option(placeholder, ""),
+        ...records.map((item) => new Option(recordDisplayName(item), item.name)));
+      if (records.some((item) => item.name === current)) select.value = current;
+      select.disabled = !records.length;
+    }
+    options(examination, examinations, "Untersuchung wählen");
+    options(finding, findings, "Kein zusätzliches Kriterium");
+    studyForm.querySelector("button").disabled = !examination.value;
+    studyStatus.textContent = !examinations.length
+      ? "Öffnen Sie ein Terminologie- oder Berichtsvorlagenpaket mit Untersuchungen."
+      : `Abhängigkeit: ${source.name} · ${source.version}. ` +
+        (examination.value && !findings.length ? "Keine verknüpften Befunde im Paket." : "");
+  }
+  examination.addEventListener("change", () => {
+    finding.value = "";
+    refreshStudyDraft(store.getState());
+  });
+  studyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const state = store.getState();
+      if (validateBundle(state).totalErrors) throw new Error("Zuerst die Fehler im Quellpaket beheben.");
+      const fields = Object.fromEntries(new FormData(studyForm));
+      const archive = await createPackageArchive(buildStudyDraft(state, fields));
+      downloadTextFile(`${fields.study}.zip`, archive, "application/zip");
+      studyStatus.textContent = "Entwurf heruntergeladen. Die Prüfung mit lx-dtypes steht noch aus.";
+    } catch (error) {
+      studyStatus.textContent = error.message;
+    }
+  });
 
   shareButton.addEventListener("click", async () => {
     const shareUrl = buildShareUrl(store.getState());
@@ -194,15 +254,21 @@ export function mountApp({ store }) {
     window.prompt("Diesen Freigabelink kopieren:", shareUrl);
   });
 
-  downloadButton.addEventListener("click", () => {
-    downloadTextEntries(buildSerializedFiles(store.getState()));
-    showToast("YAML-Dateien heruntergeladen.");
+  downloadButton.addEventListener("click", async () => {
+    try {
+      const archive = await createPackageArchive(buildSourceTree(store.getState()));
+      downloadTextFile("lx-quellen.zip", archive, "application/zip");
+      showToast("Quellordner heruntergeladen. Vor der Übernahme mit lx-dtypes prüfen.");
+    } catch (error) {
+      showToast(error.message);
+    }
   });
 
   zipDownloadButtons.forEach((zipDownloadButton) => {
     zipDownloadButton.addEventListener("click", async () => {
       try {
         const state = store.getState();
+        assertPackageKindReady(state.bundle);
         const bundleName = (state.bundle.name || "terminologiepaket").trim() || "terminologiepaket";
         await downloadBundleZip(buildSerializedFiles(state), `${bundleName}.zip`);
         showToast("ZIP zur Veröffentlichung heruntergeladen. In LX-Annotate importieren, um sie zu registrieren und zu aktivieren.");
@@ -237,7 +303,7 @@ export function mountApp({ store }) {
       if (zipImportMode === "merge") {
         startMerge(importedState);
       } else {
-        openImportedState(importedState);
+        openImportedState(importedState, file);
       }
     } catch (error) {
       console.error(error);
@@ -316,8 +382,24 @@ export function mountApp({ store }) {
 
   store.subscribe(render);
   render(store.getState());
+  // Drafts saved before package kinds existed are migrated through lx_dtypes.
+  runLegacyKindMigration(buildSerializedFiles(store.getState()));
+
+  function runLegacyKindMigration(source) {
+    if (isPackageKind(store.getState().bundle.package_kind)) {
+      return;
+    }
+    migrateLegacyPackageKind(store, source).then((notice) => {
+      if (notice !== null) {
+        kindNotice = notice;
+        render(store.getState());
+      }
+    });
+  }
 
   function resetTransientUiState() {
+    studyForm.reset();
+    kindNotice = "";
     pendingMergePlan = null;
     mergeChoices = {};
     Object.keys(activeDocumentIds).forEach((moduleKey) => {
@@ -361,17 +443,19 @@ export function mountApp({ store }) {
     });
   }
 
-  function openImportedState(importedState) {
+  function openImportedState(importedState, file) {
     const confirmed = window.confirm("Dieses ZIP öffnet ein neues Paket und ersetzt den aktuellen Arbeitsstand.");
     if (!confirmed) {
       return;
     }
+    kindNotice = "";
     pendingMergePlan = null;
     mergeChoices = {};
     store.replaceState(importedState);
     focusFirstModule();
     render(store.getState());
     showToast("ZIP-Paket geöffnet.");
+    runLegacyKindMigration(file);
   }
 
   function startMerge(importedState) {
@@ -446,8 +530,10 @@ export function mountApp({ store }) {
 
   function refreshDerivedViews() {
     const state = store.getState();
+    refreshStudyDraft(state);
     renderPreview(state);
     renderLintPanel();
+    renderValidationIssues(state, validateBundle(state));
   }
 
   function render(state) {
@@ -463,9 +549,11 @@ export function mountApp({ store }) {
         activePreviewGroupKey = previewGroups[0]?.key || "root";
       }
 
+      refreshStudyDraft(state);
       renderBundleForm(state, validation);
       renderModulePickers(state);
       renderModuleTabs(state, validation);
+      renderValidationIssues(state, validation);
       renderConceptSearch(state);
       renderFindingSuggestions(state);
       renderModuleEditor(state, validation);
@@ -496,6 +584,13 @@ export function mountApp({ store }) {
     const fields = [
       { key: "name", label: "Paketname", type: "text", hint: "Wird in das Feld `name` der Basis-config.yaml geschrieben." },
       { key: "version", label: "Version", type: "text", hint: "Semantische Version empfohlen." },
+      {
+        key: "package_kind",
+        label: "Paketart",
+        type: "package-kind",
+        hint:
+          "Pflichtangabe für Export und Veröffentlichung. Bestimmt, welche Module angeboten werden, und wird als `package_kind` in config.yaml und lx-package.json geschrieben. Geöffnete ZIP-Dateien ohne Paketart bleiben nicht klassifiziert, bis hier eine Paketart gewählt wird.",
+      },
       { key: "author", label: "Autor", type: "text", hint: "Name der verantwortlichen Person oder Arbeitsgruppe." },
       {
         key: "medical_field",
@@ -513,6 +608,8 @@ export function mountApp({ store }) {
       let input;
       if (fieldDefinition.type === "textarea") {
         input = document.createElement("textarea");
+      } else if (fieldDefinition.type === "package-kind") {
+        input = createPackageKindSelect(state.bundle.package_kind);
       } else if (fieldDefinition.type === "select") {
         input = document.createElement("select");
         const currentValue = state.bundle[fieldDefinition.key] || "";
@@ -531,10 +628,18 @@ export function mountApp({ store }) {
         input.type = fieldDefinition.type;
       }
       input.value = state.bundle[fieldDefinition.key] || "";
-      input.addEventListener(fieldDefinition.type === "select" ? "change" : "input", (event) => {
-        store.setBundleField(fieldDefinition.key, event.target.value, { emit: false });
-        refreshDerivedViews();
-      });
+      if (fieldDefinition.type === "package-kind") {
+        input.addEventListener("change", (event) => {
+          // Module availability depends on the kind, so re-render everything.
+          kindNotice = "";
+          store.setBundleField(fieldDefinition.key, event.target.value || null);
+        });
+      } else {
+        input.addEventListener(fieldDefinition.type === "select" ? "change" : "input", (event) => {
+          store.setBundleField(fieldDefinition.key, event.target.value, { emit: false });
+          refreshDerivedViews();
+        });
+      }
 
       const errorText = validation.bundleFieldErrors?.[fieldDefinition.key]?.join(" ") || "";
       bundleForm.append(
@@ -545,10 +650,41 @@ export function mountApp({ store }) {
           hintText: fieldDefinition.hint,
           errorText,
           full: fieldDefinition.full,
-          defaultExpanded: IMPORTANT_FIELD_KEYS.has(fieldDefinition.key) || ["version", "medical_field"].includes(fieldDefinition.key) || Boolean(errorText),
+          defaultExpanded:
+            IMPORTANT_FIELD_KEYS.has(fieldDefinition.key) ||
+            ["version", "package_kind", "medical_field"].includes(fieldDefinition.key) ||
+            Boolean(errorText),
         }),
       );
+      if (fieldDefinition.type === "package-kind" && kindNotice) {
+        const noticeBox = document.createElement("div");
+        noticeBox.className = "field field-full";
+        const notice = document.createElement("p");
+        notice.className = "field-hint";
+        notice.setAttribute("role", "status");
+        notice.textContent = kindNotice;
+        noticeBox.append(notice);
+        bundleForm.append(noticeBox);
+      }
     });
+  }
+
+  function createPackageKindSelect(currentKind) {
+    const select = document.createElement("select");
+    if (!isPackageKind(currentKind)) {
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = `${UNCLASSIFIED_PACKAGE_KIND_LABEL} – bitte wählen`;
+      placeholder.disabled = true;
+      select.append(placeholder);
+    }
+    PACKAGE_KINDS.forEach((kind) => {
+      const option = document.createElement("option");
+      option.value = kind;
+      option.textContent = packageKindLabel(kind);
+      select.append(option);
+    });
+    return select;
   }
 
   function createFieldShell({ fieldKey, labelText, input, hintText, errorText = "", full = false, defaultExpanded = false }) {
@@ -627,14 +763,24 @@ export function mountApp({ store }) {
 
   function renderModulePickers(state) {
     modulePickers.innerHTML = "";
+    const packageKind = state.bundle.package_kind;
+
+    if (isPackageKind(packageKind) && !allowedModuleKeys(packageKind).length) {
+      const notice = document.createElement("p");
+      notice.className = "muted";
+      notice.textContent = packageKind === "application_data" ? "Neue Stammdaten oben unter „Referenzdaten in Teilen erstellen“ anlegen. Der Assistent speichert einen eigenen Entwurf." : `Der Editor bietet für die Paketart „${packageKindLabel(packageKind)}“ keine eigenen Modultypen an. Inhalte außerhalb der Editor-Module bleiben beim Export unverändert erhalten.`;
+      modulePickers.append(notice);
+    }
 
     Object.values(MODULE_MAP)
       .filter((moduleDefinition) => !moduleDefinition.hidden)
       .forEach((moduleDefinition) => {
         const infoKey = `module-picker:${moduleDefinition.key}`;
         const infoOpen = openInfoKeys.has(infoKey);
+        const isSelected = state.bundle.modules.includes(moduleDefinition.key);
+        const isAllowed = isModuleAllowedForKind(packageKind, moduleDefinition.key);
         const card = document.createElement("div");
-        card.className = `picker-card${infoOpen ? " info-open" : ""}`;
+        card.className = `picker-card${infoOpen ? " info-open" : ""}${isAllowed ? "" : " is-unavailable"}`;
 
         const header = document.createElement("div");
         header.className = "picker-card-header";
@@ -642,7 +788,9 @@ export function mountApp({ store }) {
         label.className = "picker-card-title";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
-        checkbox.checked = state.bundle.modules.includes(moduleDefinition.key);
+        checkbox.checked = isSelected;
+        // Disallowed modules stay deselectable so a changed kind can be resolved.
+        checkbox.disabled = !isAllowed && !isSelected;
         checkbox.addEventListener("change", () => {
           store.toggleModule(moduleDefinition.key, checkbox.checked);
         });
@@ -669,6 +817,15 @@ export function mountApp({ store }) {
         section.className = "picker-section";
         section.textContent = `Sektion: Datensätze / ${moduleDefinition.label}`;
         card.append(section);
+
+        if (!isAllowed) {
+          const kindNote = document.createElement("p");
+          kindNote.className = `picker-section${isSelected ? " field-error" : ""}`;
+          kindNote.textContent = isSelected
+            ? `Passt nicht zur Paketart „${packageKindLabel(packageKind)}“ – bitte abwählen.`
+            : `Nicht Teil der Paketart „${packageKindLabel(packageKind)}“.`;
+          card.append(kindNote);
+        }
 
         if (infoOpen) {
           const description = document.createElement("p");
@@ -709,6 +866,61 @@ export function mountApp({ store }) {
       });
       moduleTabs.append(button);
     });
+  }
+
+  function renderValidationIssues(state, validation) {
+    if (!validationIssuesPanel) {
+      return;
+    }
+    validationIssuesPanel.innerHTML = "";
+    const issues = listValidationIssues(state, validation);
+    if (!issues.length) {
+      validationIssuesPanel.hidden = true;
+      return;
+    }
+
+    validationIssuesPanel.hidden = false;
+    const visibleLimit = 6;
+    const header = document.createElement("div");
+    header.className = "suggestion-header";
+    const title = document.createElement("p");
+    title.className = "document-label";
+    title.textContent = issues.length === 1 ? "1 offener Fehler" : `${issues.length} offene Fehler`;
+    const description = document.createElement("p");
+    description.className = "document-hint";
+    description.textContent =
+      issues.length > visibleLimit
+        ? `Die ersten ${visibleLimit} werden gezeigt. Klick springt zum Eintrag; behobene Fehler verschwinden sofort.`
+        : "Klick springt zum Eintrag; behobene Fehler verschwinden sofort.";
+    header.append(title, description);
+
+    const list = document.createElement("div");
+    list.className = "validation-issue-list";
+    list.setAttribute("role", "list");
+    issues.slice(0, visibleLimit).forEach((issue) => {
+      const item = document.createElement(issue.editable ? "button" : "div");
+      item.className = "validation-issue";
+      item.setAttribute("role", "listitem");
+      item.innerHTML = "<strong></strong><span></span>";
+      item.querySelector("strong").textContent = issue.title;
+      item.querySelector("span").textContent = issue.editable
+        ? issue.message
+        : `${issue.message} (automatisch erzeugt, über die Quelleinträge beheben)`;
+      if (issue.editable) {
+        item.type = "button";
+        item.addEventListener("click", () => {
+          if (issue.scope === "bundle") {
+            bundleForm.scrollIntoView({ behavior: "smooth", block: "center" });
+            bundleForm.querySelector(".field.has-error")?.querySelector("input, select, textarea")?.focus({ preventScroll: true });
+            return;
+          }
+          focusRecord(issue.moduleKey, issue.recordIndex);
+        });
+      }
+      list.append(item);
+    });
+
+    validationIssuesPanel.append(header, list);
   }
 
   function renderConceptSearch(state) {
@@ -1249,6 +1461,12 @@ export function mountApp({ store }) {
       defaultHint = "Eine Zeile pro Option, z.B. adenoma = 1. Das Auswahlmenü nutzt die hier angelegten Auswahloptionen.";
     } else if (fieldDefinition.type === "boolean") {
       defaultHint = "Häkchen setzen, wenn ja.";
+    }
+    if (fieldDefinition.sourceModule && !fieldDefinition.computed) {
+      const owner = MODULE_MAP[fieldDefinition.sourceModule].label;
+      defaultHint = `Verweis auf „${owner}“. Dort einmal anlegen und hier auswählen. Gespeichert wird der Name, damit alle Verwendungen dieselbe Definition nutzen.`;
+    } else if (fieldDefinition.key === "name") {
+      defaultHint = "Diese Kennung hier einmal festlegen. Andere Einträge verwenden sie als Verweis. Für übersetzte Texte die Bezeichnungsfelder verwenden.";
     }
     const errorText = recordErrors.find((error) => error.startsWith(fieldDefinition.label)) || "";
     const isFullWidth = [
@@ -2083,6 +2301,13 @@ export function mountApp({ store }) {
         active: activeFilePath === "config.yaml",
       }),
     ];
+    if (isPackageKind(state.bundle.package_kind)) {
+      nodes.push(
+        createTreeButton(PACKAGE_MANIFEST_PATH, "Paketmanifest", () => selectPreviewFile(PACKAGE_MANIFEST_PATH, "root"), {
+          active: activeFilePath === PACKAGE_MANIFEST_PATH,
+        }),
+      );
+    }
 
     getPreviewModuleKeys(state).forEach((moduleKey) => {
       const moduleDefinition = MODULE_MAP[moduleKey];

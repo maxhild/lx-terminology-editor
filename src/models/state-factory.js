@@ -1,4 +1,9 @@
 import { MODULE_DEFINITIONS, normalizeSelectedModules } from "./module-definitions.js";
+import { allowedModuleKeys } from "./package-kinds.js";
+
+// New drafts created through the editor's own flows are terminology packages;
+// the kind stays visible and changeable in the package settings.
+const NEW_PACKAGE_KIND = "terminology";
 
 const OBJECT_FIELD_TYPES = new Set(["json", "validator-rule", "numeric-distribution-params", "selection-default-options"]);
 
@@ -55,7 +60,8 @@ export function createEmptyState() {
     version: "0.1.0",
     medical_field: "gastroenterology",
     author: "",
-    modules: normalizeSelectedModules(MODULE_DEFINITIONS.map((moduleDefinition) => moduleDefinition.key)),
+    package_kind: NEW_PACKAGE_KIND,
+    modules: normalizeSelectedModules(allowedModuleKeys(NEW_PACKAGE_KIND)),
   });
 }
 
@@ -66,7 +72,8 @@ export function createDefaultState() {
     version: "0.1.0",
     medical_field: "gastroenterology",
     author: "",
-    modules: normalizeSelectedModules(MODULE_DEFINITIONS.map((moduleDefinition) => moduleDefinition.key)),
+    package_kind: NEW_PACKAGE_KIND,
+    modules: normalizeSelectedModules(allowedModuleKeys(NEW_PACKAGE_KIND)),
   });
 
   state.records.lx_examinations = [
