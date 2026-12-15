@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lx-terminology-editor"
-version = "0.1.1"
+version = "0.1.2"
 description = "Local server and tooling for the LX terminology editor frontend."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 license = "MIT"
 authors = [
   { name = "LX Terminology Editor" },
 ]
-dependencies = ["lx-dtypes>=0.5.5"]
+dependencies = ["lx-dtypes>=0.9.0"]
 
 
 [project.scripts]
@@ -33,12 +33,15 @@ py-modules = ["server"]
   "src/store.js",
 ]
 "share/lx-terminology-editor/src/models" = [
+  "src/models/catalogue.js",
   "src/models/config-loader.js",
   "src/models/module-definitions.js",
+  "src/models/package-kinds.js",
   "src/models/state-factory.js",
   "src/models/validator.js",
 ]
 "share/lx-terminology-editor/src/ui" = [
+  "src/ui/catalogue.js",
   "src/ui/app-ui.js",
   "src/ui/package-host.js",
 ]
@@ -59,6 +62,14 @@ py-modules = ["server"]
   "src/vendor/yaml/index.js",
   "src/vendor/yaml/package.json",
 ]
-"share/lx-terminology-editor/src/vendor/yaml/dist" = [
-  "src/vendor/yaml/dist/**/*.js",
-]
+"share/lx-terminology-editor/src/vendor/yaml/dist" = ["src/vendor/yaml/dist/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/compose" = ["src/vendor/yaml/dist/compose/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/doc" = ["src/vendor/yaml/dist/doc/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/nodes" = ["src/vendor/yaml/dist/nodes/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/parse" = ["src/vendor/yaml/dist/parse/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/schema" = ["src/vendor/yaml/dist/schema/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/schema/common" = ["src/vendor/yaml/dist/schema/common/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/schema/core" = ["src/vendor/yaml/dist/schema/core/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/schema/json" = ["src/vendor/yaml/dist/schema/json/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/schema/yaml-1.1" = ["src/vendor/yaml/dist/schema/yaml-1.1/*.js"]
+"share/lx-terminology-editor/src/vendor/yaml/dist/stringify" = ["src/vendor/yaml/dist/stringify/*.js"]

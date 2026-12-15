@@ -23,13 +23,77 @@
           <button id="reset-button" class="ghost-button" type="button">Beispiel zurücksetzen</button>
           <button id="empty-reset-button" class="ghost-button" type="button">Beispiel auf null setzen</button>
           <button id="share-button" class="primary-button" type="button">Freigabelink kopieren</button>
-          <button id="download-button" class="secondary-button" type="button">YAML-Dateien herunterladen</button>
+          <button id="download-button" class="secondary-button" type="button">YAML-Quellordner als ZIP herunterladen</button>
           <button data-action="zip-download" class="secondary-button" type="button">ZIP zur Veröffentlichung herunterladen</button>
           <button id="zip-open-button" class="ghost-button" type="button">ZIP öffnen</button>
           <button id="zip-merge-button" class="primary-button" type="button">ZIP zusammenführen</button>
           <button data-action="lint" class="secondary-button" type="button">Paket prüfen</button>
         </div>
       </header>
+
+      <details class="panel catalogue" id="catalogue">
+        <summary>Referenzdaten in Teilen erstellen</summary>
+        <p>Beginnen Sie mit einem einzigen Eintrag. Jeder Bereich hat einen eigenen lokalen Entwurf.
+          Das geöffnete Terminologiepaket bleibt unverändert. Keine Patientendaten eingeben.</p>
+        <details class="catalogue-guide">
+          <summary>Direkt eingeben oder verweisen?</summary>
+          <p><strong>Direkt eingeben</strong> · Ein Anzeigename beschreibt genau ein Zentrum. Er gehört in dessen Formular.</p>
+          <p><strong>Hier auswählen</strong> · Mehrere Sets können dasselbe Label nutzen. Legen Sie es einmal an und wählen Sie es in jedem Set aus. Dafür genügt eine Kennung.</p>
+          <p><strong>Anderes Paket angeben</strong> · Wird das Label bereits woanders gepflegt, geben Sie seine Kennung und das Ursprungspaket an. So wird die richtige Definition mitgeladen und es entsteht keine Kopie.</p>
+        </details>
+        <div class="form-grid">
+          <div>
+            <h3>1 · Teilpaket wählen</h3>
+            <div class="form-grid">
+              <label class="field field-full">Bereich<select id="catalogue-part"></select></label>
+              <label class="field">Paketkennung<input id="catalogue-name" maxlength="100" /></label>
+              <label class="field">Paketversion<input id="catalogue-version" placeholder="1.0.0" /></label>
+            </div>
+            <p class="field-hint">Für eigene Daten eine eigene Kennung wählen. Nach der Veröffentlichung Änderungen unter einer neuen Version speichern.</p>
+            <h3>2 · Eintrag erstellen</h3>
+            <form id="catalogue-form" class="form-grid">
+              <label class="field field-full">Art des Eintrags<select name="type"></select></label>
+              <p class="field-full" id="catalogue-hint"></p>
+              <label class="field field-full">Kennung<input name="identifier" required maxlength="100" />
+                <span class="field-hint">Einmal vergeben. Verweise verwenden diese Kennung, auch wenn sich der Anzeigetext ändert.</span>
+              </label>
+              <label class="field" hidden>Standortschlüssel<input name="centerKey" maxlength="255" /></label>
+              <label class="field" hidden>Anzeigename<input name="displayName" maxlength="255" /></label>
+              <label class="field field-full" hidden>Beschreibung (optional)<input name="description" /></label>
+              <label class="field" hidden>Set-Version<input name="setVersion" type="number" min="1" value="1" /></label>
+              <fieldset class="field field-full" hidden>
+                <legend></legend>
+                <label><input type="checkbox" name="external" /> Aus einem anderen Paket übernehmen</label>
+                <div id="catalogue-options"></div>
+                <div id="catalogue-external" hidden>
+                  <label>Ursprungspaket<input name="owner" placeholder="mein_katalog" /></label>
+                  <label>Kennung im Ursprungspaket<input name="externalNames" /></label>
+                  <p class="field-hint">Das andere Paket liefert die Definition. Wir tragen seinen Modulnamen in <code>depends_on</code> ein.
+                    Nur den Namen angeben, ohne Pfad oder Version. Beim Prüfen die genaue Ausgabe mitliefern.</p>
+                </div>
+              </fieldset>
+              <div class="field-full">
+                <button class="primary-button">Eintrag hinzufügen</button>
+                <button type="button" class="ghost-button" hidden>Abbrechen</button>
+              </div>
+            </form>
+            <p role="status" aria-live="polite"></p>
+          </div>
+          <div>
+            <h3>3 · Teilpaket prüfen und speichern</h3>
+            <p>Pro Eintragsart entsteht eine eigene YML-Datei. Sie können das Paket sofort herunterladen und später erweitern.</p>
+            <div id="catalogue-rows"></div>
+            <p id="catalogue-dependencies"></p>
+            <details><summary>YAML-Vorschau</summary><pre></pre></details>
+            <button type="button" id="catalogue-download" class="secondary-button">Teilpaket als Quellordner herunterladen</button>
+            <button type="button" id="catalogue-verified" class="primary-button">Paket prüfen und als ZIP herunterladen</button>
+            <p role="status" id="catalogue-result"></p>
+            <p class="field-hint">Der Quellordner entsteht im Browser. Für die geprüfte ZIP benötigt der Editor den Paketserver.
+              Bei externen Verweisen den Quellordner entpacken und den folgenden Befehl mit den tatsächlichen Paketpfaden ausführen.</p>
+            <code id="catalogue-command"></code>
+          </div>
+        </div>
+      </details>
 
       <section id="merge-panel" class="panel merge-panel" hidden></section>
 
@@ -44,6 +108,32 @@
           </div>
 
           <div class="form-grid" id="bundle-form"></div>
+
+          <details id="study-draft" class="editor-section-note">
+            <summary>Studienpaket aus dieser Terminologie erstellen</summary>
+            <p class="field-hint">Wählen Sie die Untersuchung und optional einen zugehörigen Befund.
+              Beide Kriterien müssen bei derselben Untersuchung erfüllt sein. Das Quellpaket bleibt unverändert.
+              Keine Patientendaten eingeben.</p>
+            <form id="study-draft-form" class="form-grid">
+              <label class="field field-full">Studientitel (Deutsch)
+                <input name="name_de" required maxlength="255" placeholder="Titel der Studie" />
+              </label>
+              <label class="field">Paketkennung der Studie
+                <input name="study" required maxlength="255" pattern="[a-z][a-z0-9_]*" placeholder="meine_studie" />
+              </label>
+              <label class="field">Studienversion
+                <input name="version" required maxlength="100" pattern="[0-9]+[.][0-9]+[.][0-9]+" value="1.0.0" />
+              </label>
+              <label class="field field-full">Untersuchung<select required name="examination"></select></label>
+              <label class="field field-full">Befund (optional)<select name="finding"></select></label>
+              <label class="field-full"><input type="checkbox" name="sourceTree" />
+                Als Quellordner unter studies/ exportieren</label>
+              <p class="field-hint field-full" role="status"></p>
+              <button type="submit" class="secondary-button field-full">Studienentwurf als ZIP herunterladen</button>
+            </form>
+            <p class="field-hint">Den Entwurf mit der angegebenen Terminologie lokal prüfen.
+              In LX-Annotate die Paketversion im Studienprotokoll festlegen und die Kohorte in der Vorschau prüfen.</p>
+          </details>
 
           <section class="collapsible-editor-section is-collapsed" data-collapsible-section="module-pickers">
             <div class="editor-section-note collapsible-section-header">
@@ -86,6 +176,8 @@
             </div>
 
             <div class="collapsible-section-body" data-section-body="records">
+              <section class="validation-issues" id="validation-issues" aria-label="Offene Fehler" hidden></section>
+
               <section class="concept-search-panel" aria-label="Konzeptsuche">
                 <p class="section-kicker">Navigation</p>
                 <label for="concept-search-input">Konzeptsuche</label>

@@ -1,3 +1,4 @@
+import { mountCatalogue } from "./ui/catalogue.js";
 import { createDefaultState } from "./models/state-factory.js";
 import { normalizeState } from "./models/validator.js";
 import { createStore } from "./store.js";
@@ -18,3 +19,5 @@ store.subscribe((state) => {
 
 mountApp({ store });
 mountPackageHost({ store });
+
+mountCatalogue();
