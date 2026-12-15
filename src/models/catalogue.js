@@ -45,6 +45,10 @@ export function buildCatalogue(part, { name, version, rows }, sourceTree = true)
       record.center_key = row.centerKey?.trim();
       record.display_name = row.displayName?.trim();
       if (!record.center_key || !record.display_name) throw new Error("Standortschlüssel und Anzeigename angeben.");
+      // Same format as lx_dtypes DeploymentSite.center_key.
+      if (!/^[a-z0-9][a-z0-9_-]{0,254}$/.test(record.center_key)) {
+        throw new Error("Standortschlüssel mit einem Kleinbuchstaben oder einer Ziffer beginnen und nur a–z, Ziffern, _ und - verwenden (maximal 255 Zeichen).");
+      }
       if (centerKeys.has(record.center_key)) throw new Error("Dieser Standortschlüssel ist bereits vergeben.");
       centerKeys.add(record.center_key);
     }
