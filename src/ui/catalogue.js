@@ -22,6 +22,8 @@ export function mountCatalogue() {
   const options = find("#catalogue-options");
   let rows = [];
   let editing = -1;
+  // Set while stored rows were rejected, so typing never overwrites them.
+  let damaged = false;
   const parents = [];
   const key = () => `lx-catalogue-v1-${part.value}`;
   const draft = () => ({ name: name.value.trim(), version: version.value.trim(), rows });
@@ -158,6 +160,7 @@ export function mountCatalogue() {
     try {
       if (next.length) buildCatalogue(part.value, { ...draft(), rows: next });
       rows = next;
+      damaged = false;
       savePersistedState(key(), draft());
       resume(next.at(-1)?.name);
       message("Entwurf aktualisiert.");
@@ -171,7 +174,7 @@ export function mountCatalogue() {
     name.value = saved?.name ?? `mein_${part.value}`;
     version.value = saved?.version ?? "1.0.0";
     rows = Array.isArray(saved?.rows) ? saved.rows : [];
-    const damaged = !rows.every((row) => PARTS[part.value].types.includes(row?.type));
+    damaged = !rows.every((row) => PARTS[part.value].types.includes(row?.type));
     if (damaged) rows = [];
     type.replaceChildren(...PARTS[part.value].types.map((id) => new Option(TYPES[id].title, id)));
     begin();
@@ -208,6 +211,7 @@ export function mountCatalogue() {
   fields.external.addEventListener("change", showOrigin);
   cancel.addEventListener("click", () => resume());
   for (const input of [name, version]) input.addEventListener("input", () => {
+    if (damaged) return refresh();
     savePersistedState(key(), draft());
     message("");
     refresh();
