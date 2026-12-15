@@ -108,6 +108,11 @@ publication; `lx-annotate` validates again at its registration boundary.
 - Tracks current UX improvements in
   [`docs/ux-improvements-plan.md`](docs/ux-improvements-plan.md)
 
+## Contributing
+
+Changes are integrated on `develop` and released from `main`. See the
+[branching strategy](BRANCHING.md) before opening a pull request.
+
 ## Notes
 
 The browser keeps drafts locally; `POST /api/packages/validate` and
