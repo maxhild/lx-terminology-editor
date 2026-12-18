@@ -32,8 +32,6 @@ in
   # Startet den Editor-Server automatisch bei 'devenv up'
   processes.editor-server.exec = "python server.py";
 
-  # Sorgt dafür, dass der Linter-Pfad im PYTHONPATH ist
-  env.PYTHONPATH = "./lx-data-models";
 
   # 2. Useful packages for a "No-Build" feel
   packages = [ 

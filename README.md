@@ -3,35 +3,37 @@
 A static frontend for creating, merging, and sharing LX-compatible terminology
 packages in YAML format.
 
-## Structure
+## Where to start
 
-- `src/models/`: module definitions, configuration generation, normalization,
-  and validation
-- `src/utils/`: YAML output, ZIP import/export, merging, share links, and local
-  persistence
-- `src/store.js`: central working state and change notifications
-- `src/ui/`: user interface and interactions
-- `lx_terminology_editor/`: package CLI using the canonical `lx-dtypes` API
-- `src/main.js`: browser entry point
+| You want to | Start here |
+| --- | --- |
+| Draft terminology in the browser | [Published editor](https://wg-lux.github.io/lx-terminology-editor/) |
+| Check, open, merge or export package ZIPs | [Run the editor locally](#run-the-editor-locally) |
+| Learn how to design a package | [Guide for terminology authors](https://github.com/wg-lux/lx-data-models/blob/main/docs/authors.md) in `lx-data-models` |
+| Change or deploy the editor | [AGENTS.md](AGENTS.md), the working guide for developers and coding agents |
 
-## Start
+The published editor needs no account or installation. It has no package server,
+so use it to edit entries, download YAML files and copy share links. Checking
+a package and opening, merging or exporting a publication ZIP need the local
+server. The published page can be older than this checkout, so some forms
+described below may be missing there. Keep patient data out of the editor.
 
-Run the Python package server for canonical package validation and ZIP operations:
+## Run the editor locally
+
+You need Git, Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/wg-lux/lx-terminology-editor.git
+cd lx-terminology-editor
 uv sync
 uv run python server.py
 ```
 
 Then open `http://localhost:4173`.
 
-Local editing needs no credentials; publishing to the package host requires an
-upload token. The editor opens, merges, and creates ZIP files in the
-browser, with ZIP validation and export delegated to `lx_dtypes.packages` on the
-Python server. Exported ZIP files use the editor-supported `lx-data-models` knowledge
-base layout and can be registered through the terminology import in
-`lx-annotate`. Package validation uses the installed `lx-dtypes` knowledge-base graph validator;
-there is no separate browser rule registry.
+Editing needs no credentials. Publishing to the package host requires an upload
+token. The server checks packages with the installed `lx-dtypes`. You can import
+exported ZIP files through the terminology settings in LX-Annotate.
 
 ## Build a reference catalogue one part at a time
 
@@ -229,33 +231,6 @@ publication; `lx-annotate` validates again at its registration boundary.
 
 ## Contributing
 
-Changes are integrated on `prototype` and released from `main`. See the
-[branching strategy](BRANCHING.md) before opening a pull request.
-
-## Notes
-
-The browser keeps drafts locally; `POST /api/packages/validate` and
-`POST /api/packages/export` send ZIP data to the same-origin Python server.
-`POST /api/packages/infer-kind` returns
-`{"available": bool, "package_kind": kind | null, "reason": str}`.
-Requests are limited to 32 MiB, validated in temporary directories, and never
-write to a deployed terminology root. A deployment must proxy `/api/packages/`
-to this server along with the static assets. The server defaults to loopback;
-configure `LX_TERMINOLOGY_EDITOR_HOST`, `LX_TERMINOLOGY_EDITOR_PORT`, and
-`LX_TERMINOLOGY_EDITOR_STATIC_ROOT` where required.
-
-To build a validated folder under a deployed terminology root, run the CLI in
-the deployment environment (the destination must not exist):
-
-```bash
-uv run lx-terminology-editor-package import package.zip /srv/terminology/custom-package
-uv run lx-terminology-editor-package export /srv/terminology/custom-package/config.yaml package.zip
-```
-
-Both operations delegate archive safety, dependency closure, validation, and
-no-overwrite handling to `lx_dtypes.packages`. The Python environment must contain
-the `lx-dtypes` build exposing `import_package` and `export_package`; `uv`
-installs resolve the published `lx-dtypes>=0.9.0` dependency.
-For local integration work, explicitly install the sibling `../lx-data-models`
-checkout. Deployment builds must install the matching core release; the older
-editor submodule is not used for package validation.
+Read [AGENTS.md](AGENTS.md) for the code layout, server API, checks and
+deployment. Changes are integrated on `prototype` and released from `main`. See
+the [branching strategy](BRANCHING.md) before opening a pull request.
