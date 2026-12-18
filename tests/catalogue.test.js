@@ -14,9 +14,12 @@ test("direct records can be exported individually with no package dependency", (
   assert.deepEqual(parse(files["label.yml"])[0].payload.records,
     [{ record_type: "label", name: "yes", description: null, label_type: null }]);
   assert.equal(JSON.parse(files["lx-package.json"]).package_kind, "application_data");
-  const center = { type: "center", name: "north", centerKey: "Nord-1", displayName: "Nord" };
-  assert.equal(parse(draft([center], "host")["center.yml"])[0].payload.records[0].center_key, "Nord-1");
+  const center = { type: "center", name: "north", centerKey: "nord-1", displayName: "Nord" };
+  assert.equal(parse(draft([center], "host")["center.yml"])[0].payload.records[0].center_key, "nord-1");
   assert.throws(() => draft([center, { ...center, name: "south" }], "host"), /Standortschlüssel/);
+  for (const centerKey of ["Berlin Nord", "Demo", "-nord", "nord.1"]) {
+    assert.throws(() => draft([{ ...center, centerKey }], "host"), /Standortschlüssel mit/);
+  }
 });
 
 test("local links keep one definition per identity, independent of authoring order", () => {

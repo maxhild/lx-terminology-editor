@@ -69,9 +69,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         if not 0 < length <= 32 * 1024 * 1024:
             self.send_error(413, "ZIP must be between 1 byte and 32 MiB")
             return
-        if self.path.endswith("/infer-kind") and not legacy_kind_inference()["available"]:
+        if self.path.endswith("/infer-kind") and not (inference := legacy_kind_inference())["available"]:
             self.rfile.read(length)
-            self._send_body(200, "application/json", json.dumps(legacy_kind_inference()).encode())
+            self._send_body(200, "application/json", json.dumps(inference).encode())
             return
         try:
             with TemporaryDirectory(prefix="lx-editor-package-") as staging:
