@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import JSZip from "jszip";
+import "../src/vendor/jszip/jszip.min.js";
 import { parse } from "../src/vendor/yaml/index.js";
 
 import { buildFileObjects, buildSerializedFileMap } from "../src/models/config-loader.js";
@@ -9,7 +9,7 @@ import { createDefaultState } from "../src/models/state-factory.js";
 import { normalizeState } from "../src/models/validator.js";
 import { importBundleZip } from "../src/utils/zip-bundle.js";
 
-globalThis.JSZip = JSZip;
+const { JSZip } = globalThis;
 
 test("default export does not emit unsupported intervention classifications", () => {
   const state = createDefaultState();

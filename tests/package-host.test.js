@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import JSZip from "jszip";
+import "../src/vendor/jszip/jszip.min.js";
 import { publishPackage } from "../src/utils/package-host.js";
 
-globalThis.JSZip = JSZip;
+const { JSZip } = globalThis;
 const server = "https://terminology.example.org";
 const url = `${server}/packages/${"a".repeat(64)}.zip`;
 

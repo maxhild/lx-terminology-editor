@@ -26,6 +26,7 @@ py-modules = ["server"]
 [tool.setuptools.data-files]
 "share/lx-terminology-editor" = [
   "index.html",
+  "docs/browser-licenses.md",
   "styles.css",
 ]
 "share/lx-terminology-editor/src" = [

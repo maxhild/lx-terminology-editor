@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import JSZip from "jszip";
+import "../src/vendor/jszip/jszip.min.js";
 import { parse } from "../src/vendor/yaml/index.js";
 
 import { buildSerializedFileMap, buildSourceTree, buildStudyDraft, studyOptions } from "../src/models/config-loader.js";
@@ -17,7 +17,7 @@ import { createStore } from "../src/store.js";
 import { migrateLegacyPackageKind } from "../src/utils/package-api.js";
 import { importBundleZip } from "../src/utils/zip-bundle.js";
 
-globalThis.JSZip = JSZip;
+const { JSZip } = globalThis;
 
 const REPORT_MODULES = ["lx_report_templates", "lx_report_template_sections"];
 
