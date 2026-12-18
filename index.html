@@ -9,27 +9,32 @@
   <body>
     <div class="page-shell">
       <header class="hero">
-        <div>
-          <p class="eyebrow">LX Terminologie-Editor</p>
-          <h1>Terminologie. YAML.</h1>
-          <p class="hero-copy">
-            Dieser Editor orientiert sich an der dokumentierten Modulstruktur in
-            <code>lx-data-models/lx_dtypes/data/</code> und exportiert ein
-            teilbares Terminologiepaket. Pakete können lokal als ZIP geöffnet,
-            zusammengeführt und wieder heruntergeladen werden.
-          </p>
+        <h1>LX Terminologie-Editor</h1>
+        <div class="hero-actions">
+          <button id="share-button" class="ghost-button" type="button">Freigabelink kopieren</button>
+          <button id="download-button" class="primary-button" type="button">YAML-Quellordner als ZIP herunterladen</button>
         </div>
+      </header>
+
+      <nav class="workspace-nav" aria-label="Arbeitsbereiche">
+        <button aria-controls="settings">Paket</button>
+        <button aria-controls="records">Module</button>
+        <button aria-controls="preview">Vorschau</button>
+        <button aria-controls="catalogue">Referenzdaten</button>
+      </nav>
+
+      <p id="pages-note" hidden>GitHub Pages · Entwürfe bleiben in diesem Browser. Zum Öffnen, Zusammenführen, Prüfen und Veröffentlichen von Paketen den
+        <a href="https://github.com/wg-lux/lx-terminology-editor#run-the-editor-locally">lokalen Server starten</a>.</p>
+
+      <details class="panel tools">
+        <summary>Paketaktionen</summary>
         <div class="hero-actions">
           <button id="reset-button" class="ghost-button" type="button">Beispiel zurücksetzen</button>
           <button id="empty-reset-button" class="ghost-button" type="button">Beispiel auf null setzen</button>
-          <button id="share-button" class="primary-button" type="button">Freigabelink kopieren</button>
-          <button id="download-button" class="secondary-button" type="button">YAML-Quellordner als ZIP herunterladen</button>
-          <button data-action="zip-download" class="secondary-button" type="button">ZIP zur Veröffentlichung herunterladen</button>
-          <button id="zip-open-button" class="ghost-button" type="button">ZIP öffnen</button>
-          <button id="zip-merge-button" class="primary-button" type="button">ZIP zusammenführen</button>
-          <button data-action="lint" class="secondary-button" type="button">Paket prüfen</button>
+          <button id="zip-open-button" class="secondary-button server-only" type="button">ZIP öffnen</button>
+          <button id="zip-merge-button" class="secondary-button server-only" type="button">ZIP zusammenführen</button>
         </div>
-      </header>
+      </details>
 
       <details class="panel catalogue" id="catalogue">
         <summary>Referenzdaten in Teilen erstellen</summary>
@@ -86,7 +91,7 @@
             <p id="catalogue-dependencies"></p>
             <details><summary>YAML-Vorschau</summary><pre></pre></details>
             <button type="button" id="catalogue-download" class="secondary-button">Teilpaket als Quellordner herunterladen</button>
-            <button type="button" id="catalogue-verified" class="primary-button">Paket prüfen und als ZIP herunterladen</button>
+            <button type="button" id="catalogue-verified" class="primary-button server-only">Paket prüfen und als ZIP herunterladen</button>
             <p role="status" id="catalogue-result"></p>
             <p class="field-hint">Der Quellordner entsteht im Browser. Für die geprüfte ZIP benötigt der Editor den Paketserver.
               Bei externen Verweisen den Quellordner entpacken und den folgenden Befehl mit den tatsächlichen Paketpfaden ausführen.</p>
@@ -98,13 +103,11 @@
       <section id="merge-panel" class="panel merge-panel" hidden></section>
 
       <main class="layout">
-        <section class="panel">
+        <section class="panel" id="settings" tabindex="-1">
           <div class="panel-header">
             <div>
-              <p class="section-kicker">Paket</p>
               <h2>Paket-Einstellungen</h2>
             </div>
-            <p class="muted">Basis-<code>config.yaml</code> plus ausgewählte Modulverzeichnisse.</p>
           </div>
 
           <div class="form-grid" id="bundle-form"></div>
@@ -157,14 +160,14 @@
             </div>
           </section>
 
-          <section class="collapsible-editor-section" data-collapsible-section="records">
+          <section class="collapsible-editor-section" id="records" tabindex="-1" data-collapsible-section="records">
             <div class="panel-header panel-header-inline collapsible-section-header">
               <div>
                 <p class="section-kicker">Datensätze</p>
                 <h2>Terminologie-Module</h2>
               </div>
               <div class="collapsible-section-actions">
-                <div class="tab-strip" id="module-tabs"></div>
+                <select id="module-select" aria-label="Modul auswählen"></select>
                 <button
                   class="section-toggle-button"
                   type="button"
@@ -197,13 +200,12 @@
           </section>
         </section>
 
-        <section class="panel panel-preview">
+        <section class="panel panel-preview" id="preview" tabindex="-1">
           <div class="panel-header">
             <div>
-              <p class="section-kicker">Vorschau</p>
               <h2>Generierte Dateien</h2>
             </div>
-            <div class="preview-actions">
+            <div class="preview-actions server-only">
               <button data-action="zip-download" class="secondary-button" type="button">ZIP zur Veröffentlichung herunterladen</button>
             </div>
           </div>
@@ -214,7 +216,7 @@
 
           <pre class="preview-code"><code id="file-preview"></code></pre>
 
-          <div class="lint-panel">
+          <div class="lint-panel server-only">
             <div class="panel-header panel-header-inline">
               <div>
                 <p class="section-kicker">Prüfung</p>

@@ -25,11 +25,13 @@ Call its API from the Python server. Don't reimplement its rules in the browser.
 uv sync
 uv run python server.py
 npm test
-uv run python -m unittest tests.test_package_server
+uv run python -m unittest discover -s tests
 ```
 
 Follow the [branching strategy](BRANCHING.md). Update the README when a form,
 button or export changes, because authors rely on its German button names.
+
+`npm test` needs Node.js, which the devenv shell provides.
 
 ## Published page
 

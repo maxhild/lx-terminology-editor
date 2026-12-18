@@ -143,7 +143,7 @@ function optionLabel(value) {
 export function mountApp({ store }) {
   const bundleForm = document.querySelector("#bundle-form");
   const modulePickers = document.querySelector("#module-pickers");
-  const moduleTabs = document.querySelector("#module-tabs");
+  const moduleSelect = document.querySelector("#module-select");
   const moduleEditor = document.querySelector("#module-editor");
   const sectionToggleButtons = document.querySelectorAll("[data-section-toggle]");
   const fileTabs = document.querySelector("#file-tabs");
@@ -365,6 +365,15 @@ export function mountApp({ store }) {
     renderConceptSearch(store.getState());
   });
 
+  document.querySelector(".workspace-nav").addEventListener("click", (event) => {
+    const target = document.getElementById(event.target.getAttribute("aria-controls"));
+    if (!target) return;
+    if (target.id === "records" && collapsedSectionKeys.delete("records")) syncCollapsibleSections();
+    if (target.id === "catalogue") target.open = true;
+    (target.querySelector(":scope > summary") || target).focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  });
+
   sectionToggleButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const sectionKey = button.dataset.sectionToggle;
@@ -552,7 +561,7 @@ export function mountApp({ store }) {
       refreshStudyDraft(state);
       renderBundleForm(state, validation);
       renderModulePickers(state);
-      renderModuleTabs(state, validation);
+      renderModuleSelect(state, validation);
       renderValidationIssues(state, validation);
       renderConceptSearch(state);
       renderFindingSuggestions(state);
@@ -837,16 +846,18 @@ export function mountApp({ store }) {
       });
   }
 
-  function renderModuleTabs(state, validation) {
-    moduleTabs.innerHTML = "";
+  moduleSelect.addEventListener("change", () => {
+    activeModuleKey = moduleSelect.value;
+    activePreviewGroupKey = activeModuleKey;
+    render(store.getState());
+  });
 
+  function renderModuleSelect(state, validation) {
     const visibleKeys = visibleModuleKeys(state);
-
+    moduleSelect.replaceChildren();
+    moduleSelect.disabled = !visibleKeys.length;
     if (!visibleKeys.length) {
-      const empty = document.createElement("p");
-      empty.className = "muted";
-      empty.textContent = "Wähle mindestens ein Modul aus, um Datensätze zu bearbeiten.";
-      moduleTabs.append(empty);
+      moduleSelect.add(new Option("Zuerst ein Modul aktivieren", ""));
       return;
     }
 
@@ -855,17 +866,10 @@ export function mountApp({ store }) {
         (sum, recordErrors) => sum + recordErrors.length,
         0,
       );
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `tab-button${moduleKey === activeModuleKey ? " active" : ""}`;
-      button.textContent = `${MODULE_MAP[moduleKey].label} (${state.records[moduleKey].length})${recordErrorCount ? ` • ${recordErrorCount}` : ""}`;
-      button.addEventListener("click", () => {
-        activeModuleKey = moduleKey;
-        activePreviewGroupKey = moduleKey;
-        render(store.getState());
-      });
-      moduleTabs.append(button);
+      const label = `${MODULE_MAP[moduleKey].label} (${state.records[moduleKey].length})`;
+      moduleSelect.add(new Option(recordErrorCount ? `${label} · ${recordErrorCount} Fehler` : label, moduleKey));
     });
+    moduleSelect.value = activeModuleKey;
   }
 
   function renderValidationIssues(state, validation) {

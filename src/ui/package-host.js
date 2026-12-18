@@ -14,7 +14,7 @@ export function mountPackageHost({ store }) {
     <p class="muted">Der gs-02-Paketkanal hat keine Upload-Schnittstelle: Die Veröffentlichung dort ist ein Betreiberschritt.
     Die mit <strong>ZIP zur Veröffentlichung herunterladen</strong> erzeugte ZIP-Datei wird auf gs-02 mit
     <code>lx-package-channel-publish &lt;zip&gt;</code> veröffentlicht.</p>`;
-  document.querySelector(".hero").after(panel);
+  document.querySelector(".tools").append(panel);
   const form = panel.querySelector("form");
   const status = panel.querySelector('[role="status"]');
   form.addEventListener("submit", async (event) => {

@@ -18,6 +18,20 @@ a package and opening, merging or exporting a publication ZIP need the local
 server. The published page can be older than this checkout, so some forms
 described below may be missing there. Keep patient data out of the editor.
 
+## Navigate the editor
+
+Use **Paket** for settings, **Module** to select a module and edit its records,
+**Vorschau** for the file tree and YAML, and **Referenzdaten** for partial
+catalogues. The module selector shows record counts in parentheses and flags
+errors. Use **Module aktivieren** above the selector to change which modules
+belong to the package.
+
+**Paketaktionen** contains the example reset controls. On the local server it
+also contains **ZIP öffnen**, **ZIP zusammenführen** and **Paket veröffentlichen**.
+Use **Vorschau** for **Paket prüfen** and **ZIP zur Veröffentlichung herunterladen**.
+On GitHub Pages these server actions are hidden. **Freigabelink kopieren** and
+**YAML-Quellordner als ZIP herunterladen** remain available at the top.
+
 ## Run the editor locally
 
 You need Git, Python 3.12 and [uv](https://docs.astral.sh/uv/).

@@ -18,6 +18,11 @@ store.subscribe((state) => {
 });
 
 mountApp({ store });
-mountPackageHost({ store });
+if (location.hostname.endsWith(".github.io")) {
+  document.querySelector("#pages-note").hidden = false;
+  document.querySelectorAll(".server-only").forEach(element => element.hidden = true);
+} else {
+  mountPackageHost({ store });
+}
 
 mountCatalogue();
